@@ -5,10 +5,10 @@ import mc.xalitoria.vote.paper.XaliVote
 import org.bukkit.OfflinePlayer
 
 /**
- * `%xalivote_...%`, answered from memory (what is known of the players who are online), never from the database, so they are safe on a
+ * `%xalivote_...%`, answered from memory (what is known of the players who are online, and what was last read of the others), never from the database, so they are safe on a
  * scoreboard that is drawn every tick. They are also what XaliRedeem's `placeholder` condition reads, so a voucher can ask for votes.
  *
- * - `votes`: the player's votes in all. 0 for someone who is not online.
+ * - `votes`: the player's votes in all. For someone who is not online the first request reads them in the background, empty until then.
  * - `top_name_<n>`, `top_votes_<n>`: place `<n>` (from 1) of the top voters. Empty past the last.
  * - `party_progress`, `party_needed`, `party_remaining`, `parties`: the party's count, the votes that make one, those still missing and
  *   how many have been held. `party_enabled` is `true` or `false`.
@@ -25,7 +25,8 @@ class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
         val party = plugin.party
         val board = plugin.board
         return when (parts[0]) {
-            "votes" -> (player?.name?.let(board::votes) ?: 0L).toString()
+            // Empty while a player who is not online is being read; 0 when there is no player, or none that has a name.
+            "votes" -> player?.name?.let { board.votes(it)?.toString().orEmpty() } ?: "0"
             "links" -> plugin.links.size.toString()
             "parties" -> board.party.parties.toString()
             "party" -> when (parts.getOrNull(1)) {

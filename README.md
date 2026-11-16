@@ -215,12 +215,14 @@ that share the database count together, and of several that count at the same ti
 
 ### Placeholders
 
-PlaceholderAPI answers from memory (the votes of the players who are online, and the top voters, read every `top.refresh`), never
-from the database.
+PlaceholderAPI answers from memory (the votes of the players, and the top voters, read every `top.refresh`), never from the database.
+The votes of a player who is not online are read in the background the first time they are asked for, and the placeholder is
+empty until that is done; after that they come from memory, are read again when 30 seconds old while they keep being asked for, and
+are dropped when nobody has asked for ten minutes.
 
 | Placeholder | Is |
 |---|---|
-| `%xalivote_votes%` | The player's votes in all. 0 for a player who is not online. |
+| `%xalivote_votes%` | The player's votes in all, online or not. |
 | `%xalivote_top_name_<n>%`, `%xalivote_top_votes_<n>%` | The player in place *n* (from 1) of the top voters, and their votes. Empty past the last. |
 | `%xalivote_party_progress%` | Votes counted toward the next party. |
 | `%xalivote_party_needed%` | `party.votes`. |
@@ -355,6 +357,7 @@ user $ ./gradlew :vote:common:test
 | `Storage` (same file) | The database on SQLite: each player counts their own votes from 1, votes that arrive at once get a number each, and pending votes are claimed once, oldest first. |
 | `PartyCount` (`Party.kt`) | The party counter: a party every so many votes, exactly one start for votes that arrive at once, catching up when the setting is lowered, and the top voters' order. |
 | `Flow` (same file) | `VoteFlow` on a host that only records: online and offline votes, vouchers, a party's `once` and `commands`, a party another server started, and no counting while it is off. |
+| `OfflineReads` | What the placeholders keep of a player who is not online: empty until the first read, a player with no row, a read again when it is old or invalid, a read that fails, and a player who is forgotten. |
 | `Links` (`Sharing.kt`) | Which addresses a link may have, and that a bad link is left out and reported. |
 | `Sharing` (same file) | The signed messages: they survive the trip, and a wrong secret, a changed byte, an old time or a cut frame is turned away; too many links are cut; the forwarding secret is found in `paper-global.yml` and `velocity.toml`. |
 | `Vouchers` (same file) | `vouchers` become commands only when something can give them. |
