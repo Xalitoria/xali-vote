@@ -27,6 +27,7 @@ Velocity, built from shared code; behind Velocity the proxy's plugin [shares its
 | XaliMenu | No | The vote menus and the `xalivote:` [catalogs and action](#xalimenu). Turned on with `menu.enabled` (on by default). It needs PlaceholderAPI too, which it requires itself. |
 | PlaceholderAPI | No | The [`%xalivote_...%` placeholders](#placeholders), which the menus and XaliRedeem's `placeholder` conditions read. |
 | XaliRedeem | No | `vouchers` in `rewards.yml`, see [XaliRedeem](#xaliredeem). |
+| [XaliStaff](../staff/README.md) | No | Declares the `vote-spy` channel (`xalivote.admin`), streams live votes and vote parties across the network, and supplies `{votes-total}`, `{votes-pending}`, `{votes-party}` and `{votes-parties}` to `modules.yml` on Velocity, see [XaliStaff](#xalistaff). |
 
 ### Modules
 
@@ -281,6 +282,13 @@ conditions:
 
 The [placeholders](#placeholders) are registered when PlaceholderAPI is installed.
 
+#### XaliStaff
+
+When [XaliStaff](../staff/README.md) (`0.2.0`+) is loaded on the Velocity proxy, XaliVote registers:
+
+- **Channel `vote-spy`** (`Votes`, permission `xalivote.admin`) — live votes and vote party starts are streamed across the network via `StaffChannelRegistry.send(..., fallbackToChat = false)`.
+- **`{votes-*}` values for `modules.yml`** — `{votes-total}`, `{votes-pending}`, `{votes-party}` and `{votes-parties}`, served from a short-TTL non-blocking cache refreshed asynchronously and updated immediately when a vote arrives.
+
 ### Behind Velocity
 
 A server detects that it is behind Velocity the way Paper itself knows: modern forwarding is on in `config/paper-global.yml`
@@ -341,14 +349,14 @@ user $ curl -i -X POST http://127.0.0.1:8192/vote -H 'Content-Type: application/
 |---|---|---|
 | `vote/common` | `com.xalitoria.vote` | The shared code: `RewardEngine.kt` (`resolveCommands`), `VoteFlow.kt` (what a vote does, and the `VoteHost` a platform fills in), `Links.kt`, `config/` (`VoteConfig`, `RewardEntry`), `db/` (`DatabaseManager`, `tables/`, `repository/`), `protocol/` (`Protocol`, the signed messages, and `ForwardingSecret`). No platform API; its libraries are `compileOnly`. |
 | `vote/paper` | `mc.xalitoria.vote.paper` | The Paper plugin (`XaliVote`, which is the `VoteHost`), `listener/`, `http/VoteWebhook.kt`, `command/VoteCommand.kt`, `board/Board.kt` (what is answered from memory), `link/ServerLinkSync.kt`, `proxy/ProxyLink.kt` and `external/` (`MenuHook`, `RedeemHook` and `VoteExpansion`: the only classes that touch those plugins). |
-| `vote/velocity` | `mc.xalitoria.vote.velocity` | The Velocity plugin (`XaliVote`, created by the generated loader), `listener/` and `relay/Relay.kt`. |
+| `vote/velocity` | `mc.xalitoria.vote.velocity` | The Velocity plugin (`XaliVote`, created by the generated loader), `listener/`, `relay/Relay.kt` and `StaffHook.kt` (XaliStaff channel and values). |
 
 The platform differences (who is online, running a console command, who a party's commands run for) are the `VoteHost` that each
 platform's `XaliVote` implements, so the rules in `VoteFlow` run without a server. Both platforms declare their libraries with
 `api(...)`, so each gets a loader and nothing but `common` is shaded.
 
 ```console
-user $ ./gradlew :vote:common:test
+user $ ./gradlew :vote:common:test :vote:velocity:test
 ```
 
 | Test | Covers |
@@ -361,6 +369,7 @@ user $ ./gradlew :vote:common:test
 | `Links` (`Sharing.kt`) | Which addresses a link may have, and that a bad link is left out and reported. |
 | `Sharing` (same file) | The signed messages: they survive the trip, and a wrong secret, a changed byte, an old time or a cut frame is turned away; too many links are cut; the forwarding secret is found in `paper-global.yml` and `velocity.toml`. |
 | `Vouchers` (same file) | `vouchers` become commands only when something can give them. |
+| `StaffHookTest` (`vote/velocity`) | XaliStaff `vote-spy` channel declaration, live vote/party formatting, and non-blocking `{votes-*}` value cache. |
 
 The reward rules are a pure function, so a new rule is cheap to cover with a test before the plugins are touched.
 

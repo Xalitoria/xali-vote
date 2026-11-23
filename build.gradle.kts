@@ -54,5 +54,6 @@ velocity {
     relocateSources = true
     dependencies {
         register("nuvotifier") { required = true }
+        register("xalistaff") { required = false }
     }
 }

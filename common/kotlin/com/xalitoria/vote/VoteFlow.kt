@@ -29,6 +29,9 @@ interface VoteHost {
     /** A player now has [total] votes, which a platform keeps for what it answers from memory. */
     fun counted(playerName: String, total: Long) {}
 
+    /** A vote for [playerName] on [serviceName] was counted as vote #[total]. */
+    fun voted(playerName: String, serviceName: String, total: Long) {}
+
     /** Party number [number] started here, which a platform tells the others. */
     fun partyStarted(number: Long) {}
 
@@ -48,6 +51,7 @@ class VoteFlow(private val host: VoteHost) {
             number to (if (party.enabled) PartyRepository.record(party.votes) else null)
         }
         host.counted(playerName, number)
+        host.voted(playerName, serviceName, number)
         if (host.isOnline(playerName)) {
             resolve(number).forEach { dispatch(playerName, it) }
         } else {

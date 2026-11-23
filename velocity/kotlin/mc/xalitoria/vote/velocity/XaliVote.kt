@@ -62,6 +62,9 @@ class XaliVote(
     /** The link with the servers; null while `proxy.enabled` is off or the forwarding secret cannot be read. */
     private var relay: Relay? = null
 
+    /** Whether XaliStaff's channel/value hooks are active on this proxy. */
+    private var staffHooked = false
+
     // The platform, for VoteFlow.
     override val rewards: Map<String, RewardEntry> get() = rewardsConfig
     override val party: VoteConfig.Party get() = voteConfig.party
@@ -77,8 +80,13 @@ class XaliVote(
     /** The proxy has no vouchers to give; XaliRedeem is a Paper plugin. */
     override fun voucherCommand(id: String, amount: Int): String? = null
 
+    override fun voted(playerName: String, serviceName: String, total: Long) {
+        if (staffHooked) try { StaffHook.onVote(playerName, serviceName, total) } catch (_: Throwable) {}
+    }
+
     override fun partyStarted(number: Long) {
         relay?.partyStarted(number)
+        if (staffHooked) try { StaffHook.onPartyStarted(number, party.votes) } catch (_: Throwable) {}
     }
 
     override fun info(message: String) = logger.info(message)
@@ -107,6 +115,15 @@ class XaliVote(
         server.eventManager.register(plugin, VoteListener(this))
         server.eventManager.register(plugin, JoinListener(this))
         enableRelay()
+        if (server.pluginManager.isLoaded("xalistaff")) {
+            try {
+                StaffHook.register(server, this)
+                staffHooked = true
+                logger.info("XaliStaff found: vote-spy channel and {votes-*} values are active")
+            } catch (e: Throwable) {
+                logger.warn("XaliStaff is loaded but its API couldn't be used, so vote-spy and {votes-*} values are off", e)
+            }
+        }
         registerCommand()
 
         logger.info("XaliVote enabled.")
@@ -114,6 +131,10 @@ class XaliVote(
 
     /** Disables the plugin. */
     override fun close() {
+        if (staffHooked) {
+            try { StaffHook.unregister() } catch (_: Throwable) {}
+            staffHooked = false
+        }
         relay?.stop()
         if (::scope.isInitialized) scope.cancel("XaliVoteVelocity shutting down")
         DatabaseManager.close()

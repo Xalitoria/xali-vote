@@ -20,10 +20,15 @@ dependencies {
 
     compileOnly(libs.velocity.api)
     compileOnly(libs.nuvotifier.velocity)
+    compileOnly(libs.xali.staff.api)
+
+    testImplementation(libs.velocity.api)
+    testImplementation(libs.xali.staff.api)
 }
 
 tasks {
     jar { enabled = false }
+    test { useJUnitPlatform() }
     shadowJar {
         minimize()
     }
