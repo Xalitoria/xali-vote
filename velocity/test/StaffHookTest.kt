@@ -55,35 +55,35 @@ class StaffHookTest {
         )
 
         // Cold reads return null and schedule background loads.
-        assertNull(values.value(alice, "votes-total"))
-        assertNull(values.value(alice, "votes-party"))
+        assertNull(values.value(null, alice, "votes-total"))
+        assertNull(values.value(null, alice, "votes-party"))
         assertEquals(2, pending.size)
         while (pending.isNotEmpty()) pending.removeFirst().run()
         assertEquals(2, reloads)
 
-        assertEquals("7", values.value(alice, "votes-total"))
-        assertEquals("yes", values.value(alice, "votes-pending"))
-        assertEquals("10/25", values.value(alice, "votes-party"))
-        assertEquals("4", values.value(alice, "votes-parties"))
+        assertEquals("7", values.value(null, alice, "votes-total"))
+        assertEquals("yes", values.value(null, alice, "votes-pending"))
+        assertEquals("10/25", values.value(null, alice, "votes-party"))
+        assertEquals("4", values.value(null, alice, "votes-parties"))
         assertEquals(0, pending.size)
 
         // Live vote updates player total immediately and marks party status stale for refresh.
         partyStatus = PartyRepository.Status(progress = 11, parties = 4)
         values.recordVote("alice", 8)
-        assertEquals("8", values.value(alice, "votes-total"))
-        assertEquals("10/25", values.value(alice, "votes-party"), "stale value returned immediately")
+        assertEquals("8", values.value(null, alice, "votes-total"))
+        assertEquals("10/25", values.value(null, alice, "votes-party"), "stale value returned immediately")
         assertEquals(1, pending.size, "party refresh queued")
         pending.removeFirst().run()
-        assertEquals("11/25", values.value(alice, "votes-party"))
+        assertEquals("11/25", values.value(null, alice, "votes-party"))
 
         // Disabled party reports off.
         partyEnabled = false
-        assertEquals("off", values.value(alice, "votes-party"))
+        assertEquals("off", values.value(null, alice, "votes-party"))
 
         // Registration round-trip.
-        StaffValues.register(values)
+        val reg = StaffValues.register(values)
         assertEquals(listOf("xalivote"), StaffValues.providers().map { it.id() })
-        StaffValues.unregister(values)
+        reg.close()
         assertEquals(emptyList(), StaffValues.providers())
     }
 }

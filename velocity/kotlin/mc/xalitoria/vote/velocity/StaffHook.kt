@@ -9,7 +9,7 @@ import com.xalitoria.vote.db.repository.VoteRepository
 import kotlinx.coroutines.runBlocking
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
-import net.xalitoria.staff.StaffApi
+import net.xalitoria.staff.StaffRegistration
 import net.xalitoria.staff.channel.StaffChannelInfo
 import net.xalitoria.staff.channel.StaffChannelProvider
 import net.xalitoria.staff.channel.StaffChannelRegistry
@@ -69,7 +69,7 @@ class VoteStaffValues(
 
     override fun values(): List<StaffValueInfo> = VALUES
 
-    override fun value(player: UUID, name: String): String? = when (name) {
+    override fun value(viewer: UUID?, player: UUID, name: String): String? = when (name) {
         "votes-total" -> playerSnapshot(player)?.total?.toString()
         "votes-pending" -> playerSnapshot(player)?.let { if (it.pending) "yes" else "no" }
         "votes-party" -> {
@@ -185,7 +185,8 @@ class VoteStaffValues(
  * Isolates all `net.xalitoria.staff.*` references for [XaliVote] so the proxy plugin runs cleanly when XaliStaff is not installed.
  */
 object StaffHook {
-    private var channelProvider: VoteStaffChannel? = null
+    private var channelRegistration: StaffRegistration? = null
+    private var valueRegistration: StaffRegistration? = null
     private var valueProvider: VoteStaffValues? = null
 
     fun register(proxy: ProxyServer, plugin: XaliVote) {
@@ -196,49 +197,37 @@ object StaffHook {
             partyConfig = { plugin.party },
             schedule = { task -> proxy.scheduler.buildTask(plugin.loader, task).schedule() },
         )
-        channelProvider = channel
         valueProvider = values
-        StaffChannelRegistry.register(channel)
-        StaffValues.register(values)
+        channelRegistration = StaffChannelRegistry.register(channel)
+        valueRegistration = StaffValues.register(values)
     }
 
     fun unregister() {
-        channelProvider?.let { StaffChannelRegistry.unregister(it) }
-        channelProvider = null
-        valueProvider?.let { StaffValues.unregister(it) }
+        channelRegistration?.close()
+        channelRegistration = null
+        valueRegistration?.close()
+        valueRegistration = null
         valueProvider = null
     }
 
     fun onVote(playerName: String, serviceName: String, total: Long) {
         valueProvider?.recordVote(playerName, total)
-        try {
-            if (StaffApi.hasCapability(StaffApi.CAP_CHANNELS_POST)) {
-                StaffChannelRegistry.send(
-                    VoteStaffChannel.CHANNEL,
-                    formatVote(playerName, serviceName, total),
-                    VoteStaffChannel.PERMISSION,
-                    false,
-                )
-            }
-        } catch (_: LinkageError) {
-            // Older XaliStaff without proxy-side channel sends.
-        }
+        StaffChannelRegistry.send(
+            VoteStaffChannel.CHANNEL,
+            formatVote(playerName, serviceName, total),
+            VoteStaffChannel.PERMISSION,
+            false,
+        )
     }
 
     fun onPartyStarted(number: Long, votes: Int) {
         valueProvider?.recordParty()
-        try {
-            if (StaffApi.hasCapability(StaffApi.CAP_CHANNELS_POST)) {
-                StaffChannelRegistry.send(
-                    VoteStaffChannel.CHANNEL,
-                    formatParty(number, votes),
-                    VoteStaffChannel.PERMISSION,
-                    false,
-                )
-            }
-        } catch (_: LinkageError) {
-            // Older XaliStaff without proxy-side channel sends.
-        }
+        StaffChannelRegistry.send(
+            VoteStaffChannel.CHANNEL,
+            formatParty(number, votes),
+            VoteStaffChannel.PERMISSION,
+            false,
+        )
     }
 
     fun formatVote(playerName: String, serviceName: String, total: Long): Component = Component.text()
