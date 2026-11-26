@@ -80,7 +80,7 @@ class MenuHook(private val plugin: XaliVote) {
     }
 
     private class TopCatalog(private val plugin: XaliVote) : Catalog {
-        override fun elements(ctx: MenuContext): List<Map<String, String>> = plugin.board.top.map { place ->
+        override fun elements(ctx: MenuContext): List<Map<String, String>> = plugin.board.top().map { place ->
             mapOf(
                 "position" to place.position.toString(),
                 "name" to place.name,

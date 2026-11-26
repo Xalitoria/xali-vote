@@ -56,7 +56,7 @@ The Velocity plugin is `mc.xalitoria.vote.velocity.XaliVote`, created by the gen
 
 ### Removal
 
-Delete the jar. `plugins/XaliVote/` (`plugins/xalivote/` on Velocity) and the tables `<prefix>votes`, `<prefix>vote_counts`
+Delete the jar. `plugins/XaliVote/` (`plugins/xalivote/` on Velocity) and the tables `<prefix>votes`, `<prefix>vote_counts`, `<prefix>vote_log`
 and `<prefix>vote_party` stay; delete them to forget the votes. The menus that were written into `plugins/XaliMenu/menus`
 (`vote.conf`, `votetop.conf`) stay as well.
 
@@ -96,6 +96,8 @@ On Velocity the same files, except the last two, are in `plugins/xalivote/`.
 | `party.once` | none | Console commands run once. |
 | `top.size` | `10` | How many top voters are kept for the command, the menu and the placeholders. |
 | `top.refresh` | `1m` | How often they are read from the database again, which is how votes counted elsewhere show up. |
+| `top.time-zone` | *(empty)* | The clock the calendar periods of the top follow, a time zone such as `Europe/Paris`. Empty is the server's own. See [Periods](#periods). |
+| `top.week-starts-on` | `monday` | The first day of a calendar week: `monday` (ISO 8601, the week number calendars show), `sunday`... |
 | `menu.enabled` | `true` | Use XaliMenu for `/vote` when it is installed. |
 | `menu.name` | `vote` | The menu `/vote` opens. |
 | `menu.top` | `votetop` | The menu of the top voters. |
@@ -157,7 +159,8 @@ read as formatting.
 | `/vote` | `xalivote.use` | Opens the vote menu, or lists the [links](#vote-links) in chat when there is no menu. |
 | `/vote links` | `xalivote.use` | The links in chat; click one to open it. |
 | `/vote menu` | `xalivote.use` | Opens the menu; lists the links and says so when there is none. |
-| `/vote top` | `xalivote.use` | Opens the menu of the top voters, or lists them in chat. |
+| `/vote top` | `xalivote.use` | Opens the menu of the top voters (of all time), or lists them in chat. |
+| `/vote top <period>` | `xalivote.use` | Lists the top voters of a [period](#periods) in chat: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year` or `all`. |
 | `/vote party` | `xalivote.use` | How far the [party](#vote-party) is. |
 | `/vote stats [player]` | `xalivote.use` | A player's votes in all; your own without a name. |
 | `/vote reload` | `xalivote.admin` | Reads `config.yml`, `rewards.yml` and `messages.yml` again. A file that does not parse changes nothing and the error is shown. |
@@ -224,7 +227,24 @@ are dropped when nobody has asked for ten minutes.
 | Placeholder | Is |
 |---|---|
 | `%xalivote_votes%` | The player's votes in all, online or not. |
+| `%xalivote_votes_<period>%` | The player's votes in a [period](#periods): `%xalivote_votes_week%`, `%xalivote_votes_rolling_month%`. Read in the background like the votes of a player who is not online, so empty at first and up to 30 seconds behind. |
+| `%xalivote_position%`, `%xalivote_position_<period>%` | The player's place among the top voters of all time, or of a period; empty when they are not among the `top.size` places kept. |
 | `%xalivote_top_name_<n>%`, `%xalivote_top_votes_<n>%` | The player in place *n* (from 1) of the top voters, and their votes. Empty past the last. |
+| `%xalivote_top_<period>_name_<n>%`, `%xalivote_top_<period>_votes_<n>%` | The same for a period: `%xalivote_top_week_name_1%`, `%xalivote_top_rolling_day_votes_3%`. |
+
+#### Periods
+
+Every top is over one period of the server's clock, which is its time zone (or `top.time-zone`) and `top.week-starts-on`.
+
+| Period | Is |
+|---|---|
+| `day`, `week`, `month`, `year` | The **calendar** day, week, month and year the server is in now: the 25th week or the year 2026. They start over at midnight, on the first day of the week, on the 1st and on January 1, and a day is 23 or 25 hours long where the clocks change. |
+| `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year` | The **rolling** last 24 hours, 7 days, 30 days and 365 days, ending now. |
+| `all` | Every vote counted. |
+
+Every vote counted is also written to `<prefix>vote_log` with the time it was counted (`at`, milliseconds since the epoch) and the service
+it came from, and a period's top is the votes of the log whose time is inside it: nothing is ever reset. The top of all time is read from the
+totals. The menu of the top voters, `/vote top` without a period, shows all of time.
 | `%xalivote_party_progress%` | Votes counted toward the next party. |
 | `%xalivote_party_needed%` | `party.votes`. |
 | `%xalivote_party_remaining%` | Votes still missing. |
@@ -363,7 +383,7 @@ user $ ./gradlew :vote:common:test :vote:velocity:test
 |---|---|
 | `Rewards` (`Votes.kt`) | `resolveCommands`: `after`, `every` (below 1 counts as 1), `exclude`, and the defaults that give nothing. |
 | `Storage` (same file) | The database on SQLite: each player counts their own votes from 1, votes that arrive at once get a number each, and pending votes are claimed once, oldest first. |
-| `PartyCount` (`Party.kt`) | The party counter: a party every so many votes, exactly one start for votes that arrive at once, catching up when the setting is lowered, and the top voters' order. |
+| `PartyCount` (`Party.kt`) | The party counter: a party every so many votes, exactly one start for votes that arrive at once, catching up when the setting is lowered, and the top voters' order; the log of votes with their time, the top of the calendar and rolling periods and their edges, and the votes of a player in every period. |
 | `Flow` (same file) | `VoteFlow` on a host that only records: online and offline votes, vouchers, a party's `once` and `commands`, a party another server started, and no counting while it is off. |
 | `OfflineReads` | What the placeholders keep of a player who is not online: empty until the first read, a player with no row, a read again when it is old or invalid, a read that fails, and a player who is forgotten. |
 | `Links` (`Sharing.kt`) | Which addresses a link may have, and that a bad link is left out and reported. |

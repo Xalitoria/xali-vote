@@ -4,6 +4,7 @@ import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.util.config.databaseType
 import com.xalitoria.vote.db.tables.PartyTable
 import com.xalitoria.vote.db.tables.VoteCountTable
+import com.xalitoria.vote.db.tables.VoteLogTable
 import com.xalitoria.vote.db.tables.VoteTable
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -54,7 +55,7 @@ object DatabaseManager {
 
         transaction(database) {
             MigrationUtils.statementsRequiredForDatabaseMigration(
-                VoteTable, VoteCountTable, PartyTable, withLogs = false,
+                VoteTable, VoteCountTable, VoteLogTable, PartyTable, withLogs = false,
             ).forEach { exec(it) }
         }
     }

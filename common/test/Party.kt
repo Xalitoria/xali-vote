@@ -1,4 +1,10 @@
 import com.xalitoria.util.config.DatabaseConfig
+import com.xalitoria.util.time.Period
+import com.xalitoria.util.time.PeriodClock
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import com.xalitoria.vote.db.tables.VoteLogTable
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import com.xalitoria.vote.VoteFlow
 import com.xalitoria.vote.VoteHost
 import com.xalitoria.vote.config.RewardEntry
@@ -64,6 +70,70 @@ class PartyCount {
         assertEquals(1L, dbQuery { VoteCountRepository.total("Carol") })
         assertEquals(0L, dbQuery { VoteCountRepository.total("Nobody") })
         assertEquals(["Alice", "Bob", "Carol"], dbQuery { VoteCountRepository.top(10) }.map { it.name }.sorted())
+    }
+
+    private val utc = PeriodClock(ZoneOffset.UTC)
+    private fun at(text: String) = LocalDateTime.parse(text).toInstant(ZoneOffset.UTC).toEpochMilli()
+
+    private fun vote(name: String, time: String, service: String = "site") {
+        runBlocking { dbQuery { VoteCountRepository.increment(name, at(time), service) } }
+    }
+
+    @Test
+    fun `every vote is logged with when it was counted and where it came from`() = runBlocking<Unit> {
+        vote("Alice", "2026-06-17T10:00:00", "TopServers")
+        vote("Alice", "2026-06-17T11:30:00")
+        val rows = dbQuery { VoteLogTable.selectAll().map { Triple(it[VoteLogTable.playerName], it[VoteLogTable.serviceName], it[VoteLogTable.at]) } }
+        assertEquals([Triple("Alice", "TopServers", at("2026-06-17T10:00:00")), Triple("Alice", "site", at("2026-06-17T11:30:00"))], rows)
+        assertEquals(2L, dbQuery { VoteCountRepository.total("Alice") })
+    }
+
+    @Test
+    fun `the top of a calendar period counts the votes inside it, and ties go by name`() = runBlocking<Unit> {
+        val now = at("2026-06-17T12:00:00")                                   // Wednesday, week 25 of 2026
+        vote("Bob", "2026-06-17T01:00:00"); vote("Bob", "2026-06-17T02:00:00")  // today
+        vote("Alice", "2026-06-17T03:00:00"); vote("Alice", "2026-06-15T03:00:00")  // today, and Monday of this week
+        vote("Carol", "2026-06-14T23:59:59")                                    // Sunday: last week, this month
+        vote("Dave", "2026-05-31T23:59:59"); vote("Dave", "2026-01-01T00:00:00")  // last month, this year
+        vote("Erin", "2025-12-31T23:59:59")                                     // last year
+        suspend fun top(period: Period) = dbQuery { VoteCountRepository.top(10, utc.window(period, now)) }.map { it.name to it.votes }
+        assertEquals([("Bob" to 2L), ("Alice" to 1L)], top(Period.DAY))
+        assertEquals([("Alice" to 2L), ("Bob" to 2L)], top(Period.WEEK), "Monday's vote is in the week; ties by name")
+        assertEquals([("Alice" to 2L), ("Bob" to 2L), ("Carol" to 1L)], top(Period.MONTH))
+        assertEquals([("Alice" to 2L), ("Bob" to 2L), ("Dave" to 2L), ("Carol" to 1L)], top(Period.YEAR))
+        assertEquals(["Alice", "Bob", "Carol", "Dave", "Erin"], dbQuery { VoteCountRepository.top(10) }.map { it.name }.sorted(), "all of time is the totals")
+        assertEquals([1, 2], dbQuery { VoteCountRepository.top(2, utc.window(Period.DAY, now)) }.map { it.position })
+        assertEquals(1, dbQuery { VoteCountRepository.top(1, utc.window(Period.YEAR, now)) }.size)
+    }
+
+    @Test
+    fun `a rolling period looks back from now to the minute`() = runBlocking<Unit> {
+        val now = at("2026-06-17T12:00:00")
+        vote("Alice", "2026-06-16T12:00:00")  // exactly 24 hours ago: in
+        vote("Bob", "2026-06-16T11:59:59")    // a second more: out of the day, in the week
+        vote("Carol", "2026-05-18T12:00:00")  // 30 days ago: in the month
+        vote("Dave", "2026-05-18T11:59:59")   // out of the month
+        suspend fun names(period: Period) = dbQuery { VoteCountRepository.top(10, utc.window(period, now)) }.map { it.name }
+        assertEquals(["Alice"], names(Period.ROLLING_DAY))
+        assertEquals(["Alice", "Bob"], names(Period.ROLLING_WEEK))
+        assertEquals(["Alice", "Bob", "Carol"], names(Period.ROLLING_MONTH))
+        assertEquals(["Alice", "Bob", "Carol", "Dave"], names(Period.ROLLING_YEAR))
+    }
+
+    @Test
+    fun `the votes of a player in every period come from one read`() = runBlocking<Unit> {
+        val now = at("2026-06-17T12:00:00")
+        vote("Alice", "2026-06-17T03:00:00"); vote("Alice", "2026-06-15T03:00:00"); vote("Alice", "2026-06-01T00:00:00"); vote("Alice", "2025-12-31T23:00:00")
+        vote("Bob", "2026-06-17T03:00:00")
+        val votes = dbQuery { VoteCountRepository.votesIn("Alice", utc, now) }
+        assertEquals(1L, votes[Period.DAY])
+        assertEquals(2L, votes[Period.WEEK])
+        assertEquals(3L, votes[Period.MONTH])
+        assertEquals(3L, votes[Period.YEAR])
+        assertEquals(1L, votes[Period.ROLLING_DAY])
+        assertEquals(4L, votes[Period.ALL])
+        assertEquals(Period.entries.toSet(), votes.keys)
+        assertEquals(0L, dbQuery { VoteCountRepository.votesIn("Nobody", utc, now) }.getValue(Period.YEAR))
     }
 }
 

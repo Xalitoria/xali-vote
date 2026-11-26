@@ -47,7 +47,7 @@ class VoteFlow(private val host: VoteHost) {
     suspend fun process(playerName: String, serviceName: String, address: String): Long {
         val party = host.party
         val [number, counted] = dbQuery {
-            val number = VoteCountRepository.increment(playerName)
+            val number = VoteCountRepository.increment(playerName, serviceName = serviceName)
             number to (if (party.enabled) PartyRepository.record(party.votes) else null)
         }
         host.counted(playerName, number)

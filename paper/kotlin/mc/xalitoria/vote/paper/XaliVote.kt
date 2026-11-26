@@ -179,7 +179,7 @@ class XaliVote : JavaPlugin(), VoteHost {
      */
     fun reload() {
         // Each is read on its own first, so that one that does not parse stops the reload before anything has changed.
-        YamlFile(dataFolder.toPath().resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig).load()
+        YamlFile(dataFolder.toPath().resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig).also { it.load() }.data.validate()
         YamlFile(
             dataFolder.toPath().resolve("rewards.yml"),
             MapSerializer(String.serializer(), RewardEntry.serializer()),
@@ -203,6 +203,7 @@ class XaliVote : JavaPlugin(), VoteHost {
 
     private fun loadFiles() {
         configFile.load()
+        voteConfig.validate()
         rewardsConfigFile.load()
         messagesFile.load()
         // Written again so that a setting added by an update shows up in the file.

@@ -10,6 +10,7 @@ import com.xalitoria.util.message.pass
 import com.xalitoria.util.message.send
 import com.xalitoria.util.message.toComponent
 import com.xalitoria.util.message.verbatim
+import com.xalitoria.util.time.Period
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.VoteCountRepository
 import io.papermc.paper.command.brigadier.CommandSourceStack
@@ -37,7 +38,16 @@ class VoteCommand(private val plugin: XaliVote) {
         .executes { run(it) { sender -> home(sender) } }
         .then(Commands.literal("links").executes { run(it) { sender -> links(sender) } })
         .then(Commands.literal("menu").executes { run(it) { sender -> menu(sender) } })
-        .then(Commands.literal("top").executes { run(it) { sender -> top(sender) } })
+        .then(Commands.literal("top")
+            .executes { run(it) { sender -> top(sender, null) } }
+            .then(Commands.argument("period", StringArgumentType.word())
+                .suggests { _, builder ->
+                    Period.entries.map { it.key }.filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
+                    builder.buildFuture()
+                }
+                .executes { run(it) { sender -> top(sender, Period.parse(it.getArgument("period", String::class.java)) ?: Period.ALL) } },
+            ),
+        )
         .then(Commands.literal("party").executes { run(it) { sender -> party(sender) } })
         .then(Commands.literal("stats")
             .executes { run(it) { sender -> stats(sender, null) } }
@@ -89,12 +99,13 @@ class VoteCommand(private val plugin: XaliVote) {
         }
     }
 
-    private fun top(sender: CommandSender) {
+    /** The menu for a player when no [period] is asked for and there is one (it is of all time), else the list in chat. */
+    private fun top(sender: CommandSender, period: Period?) {
         val player = sender as? Player
-        if (player != null && plugin.menu?.openTop(player) == true) return
-        val places = plugin.board.top
+        if (period == null && player != null && plugin.menu?.openTop(player) == true) return
+        val places = plugin.board.top(period ?: Period.ALL)
         if (places.isEmpty()) return sender info msg.topEmpty
-        sender send msg.topHeader
+        sender send if (period == null) msg.topHeader else fill(msg.topHeaderPeriod, "period" to msg.period(period))
         for (place in places) {
             sender send fill(msg.topLine, "position" to place.position, "name" to place.name.verbatim(), "votes" to place.votes)
         }

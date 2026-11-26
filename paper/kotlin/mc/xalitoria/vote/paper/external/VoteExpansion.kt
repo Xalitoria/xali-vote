@@ -1,5 +1,6 @@
 package mc.xalitoria.vote.paper.external
 
+import com.xalitoria.util.time.Period
 import me.clip.placeholderapi.expansion.PlaceholderExpansion
 import mc.xalitoria.vote.paper.XaliVote
 import org.bukkit.OfflinePlayer
@@ -9,7 +10,14 @@ import org.bukkit.OfflinePlayer
  * scoreboard that is drawn every tick. They are also what XaliRedeem's `placeholder` condition reads, so a voucher can ask for votes.
  *
  * - `votes`: the player's votes in all. For someone who is not online the first request reads them in the background, empty until then.
- * - `top_name_<n>`, `top_votes_<n>`: place `<n>` (from 1) of the top voters. Empty past the last.
+ * - `votes_<period>`: their votes in that period, read in the background the same way (up to 30 seconds behind a vote counted here).
+ * - `position`, `position_<period>`: their place among the top voters of that period; empty when they are not among the places kept.
+ * - `top_name_<n>`, `top_votes_<n>`: place `<n>` (from 1) of the top voters. Empty past the last. `top_<period>_name_<n>` and
+ *   `top_<period>_votes_<n>` are the top of a period.
+ *
+ * A `<period>` is on the server's clock (`top.time-zone`): `day`, `week`, `month` and `year` are the current calendar day, week (by
+ * `top.week-starts-on`), month and year; `rolling_day`, `rolling_week`, `rolling_month` and `rolling_year` are the last 24 hours and the last
+ * 7, 30 and 365 days; `all` is all time. The calendar tops start over at midnight.
  * - `party_progress`, `party_needed`, `party_remaining`, `parties`: the party's count, the votes that make one, those still missing and
  *   how many have been held. `party_enabled` is `true` or `false`.
  * - `links`: how many vote links there are.
@@ -21,12 +29,20 @@ class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
     override fun persist() = true
 
     override fun onRequest(player: OfflinePlayer?, params: String): String? {
-        val parts = params.lowercase().split('_')
+        val key = params.lowercase()
+        val parts = key.split('_')
         val party = plugin.party
         val board = plugin.board
         return when (parts[0]) {
             // Empty while a player who is not online is being read; 0 when there is no player, or none that has a name.
-            "votes" -> player?.name?.let { board.votes(it)?.toString().orEmpty() } ?: "0"
+            "votes" -> {
+                val period = if (parts.size == 1) Period.ALL else Period.parse(key.removePrefix("votes_")) ?: return null
+                player?.name?.let { board.votes(it, period)?.toString().orEmpty() } ?: "0"
+            }
+            "position" -> {
+                val period = if (parts.size == 1) Period.ALL else Period.parse(key.removePrefix("position_")) ?: return null
+                player?.name?.let { board.position(it, period).takeIf { place -> place > 0 }?.toString() }.orEmpty()
+            }
             "links" -> plugin.links.size.toString()
             "parties" -> board.party.parties.toString()
             "party" -> when (parts.getOrNull(1)) {
@@ -37,8 +53,11 @@ class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
                 else -> null
             }
             "top" -> {
-                val place = parts.getOrNull(2)?.toIntOrNull()?.let { board.top.getOrNull(it - 1) } ?: return ""
-                when (parts.getOrNull(1)) {
+                // `top_<kind>_<n>` is of all time; `top_<period>_<kind>_<n>` names the period, whose key may have an underscore.
+                val split = Period.split(key.removePrefix("top_"))
+                val kind = (split?.rest ?: key.removePrefix("top_")).split('_')
+                val place = kind.getOrNull(1)?.toIntOrNull()?.let { board.top(split?.period ?: Period.ALL).getOrNull(it - 1) } ?: return ""
+                when (kind.getOrNull(0)) {
                     "name" -> place.name
                     "votes" -> place.votes.toString()
                     else -> null

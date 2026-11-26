@@ -1,6 +1,7 @@
 package com.xalitoria.vote.config
 
 import com.xalitoria.util.config.DatabaseConfig
+import com.xalitoria.util.time.PeriodClock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -20,6 +21,11 @@ data class VoteConfig(
     val menu: Menu = Menu(),
     val proxy: Proxy = Proxy(),
 ) {
+    /** Fails with the key named when a setting is wrong: now only a time zone or a day of the week of the top. */
+    fun validate() {
+        top.clock()
+    }
+
     @Serializable
     data class Webhook(
         val enabled: Boolean = false,
@@ -61,7 +67,16 @@ data class VoteConfig(
         val size: Int = 10,
         /** How often the places are read from the database again, for votes that other servers counted. */
         val refresh: String = "1m",
-    )
+        /** The clock the calendar day, week, month and year of the top follow: a time zone such as Europe/Paris; empty is the server's. */
+        @SerialName("time-zone")
+        val timeZone: String = "",
+        /** The first day of a calendar week of the top: monday (ISO 8601), sunday... */
+        @SerialName("week-starts-on")
+        val weekStartsOn: String = "monday",
+    ) {
+        /** The clock of the top; fails with the key named when a setting is wrong. */
+        fun clock(): PeriodClock = PeriodClock.of(timeZone, weekStartsOn, "top")
+    }
 
     @Serializable
     data class Menu(
