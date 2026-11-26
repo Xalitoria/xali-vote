@@ -6,7 +6,7 @@ import mc.xalitoria.vote.paper.XaliVote
 import org.bukkit.OfflinePlayer
 
 /**
- * `%xalivote_...%`, answered from memory (what is known of the players who are online, and what was last read of the others), never from the database, so they are safe on a
+ * `%xvote_...%`, answered from memory (what is known of the players who are online, and what was last read of the others), never from the database, so they are safe on a
  * scoreboard that is drawn every tick. They are also what XaliRedeem's `placeholder` condition reads, so a voucher can ask for votes.
  *
  * - `votes`: the player's votes in all. For someone who is not online the first request reads them in the background, empty until then.
@@ -23,7 +23,7 @@ import org.bukkit.OfflinePlayer
  * - `links`: how many vote links there are.
  */
 class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
-    override fun getIdentifier() = "xalivote"
+    override fun getIdentifier() = "xvote"
     override fun getAuthor() = "audizian"
     override fun getVersion() = plugin.pluginMeta.version
     override fun persist() = true

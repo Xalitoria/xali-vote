@@ -25,7 +25,7 @@ Velocity, built from shared code; behind Velocity the proxy's plugin [shares its
 |---|---|---|
 | NuVotifier | Yes | Receives the votes. Loads before XaliVote. |
 | XaliMenu | No | The vote menus and the `xalivote:` [catalogs and action](#xalimenu). Turned on with `menu.enabled` (on by default). It needs PlaceholderAPI too, which it requires itself. |
-| PlaceholderAPI | No | The [`%xalivote_...%` placeholders](#placeholders), which the menus and XaliRedeem's `placeholder` conditions read. |
+| PlaceholderAPI | No | The [`%xvote_...%` placeholders](#placeholders), which the menus and XaliRedeem's `placeholder` conditions read. |
 | XaliRedeem | No | `vouchers` in `rewards.yml`, see [XaliRedeem](#xaliredeem). |
 | [XaliStaff](../staff/README.md) | No | Declares the `vote-spy` channel (`xalivote.admin`), streams live votes and vote parties across the network, and supplies `{votes-total}`, `{votes-pending}`, `{votes-party}` and `{votes-parties}` to `modules.yml` on Velocity, see [XaliStaff](#xalistaff). |
 
@@ -226,11 +226,11 @@ are dropped when nobody has asked for ten minutes.
 
 | Placeholder | Is |
 |---|---|
-| `%xalivote_votes%` | The player's votes in all, online or not. |
-| `%xalivote_votes_<period>%` | The player's votes in a [period](#periods): `%xalivote_votes_week%`, `%xalivote_votes_rolling_month%`. Read in the background like the votes of a player who is not online, so empty at first and up to 30 seconds behind. |
-| `%xalivote_position%`, `%xalivote_position_<period>%` | The player's place among the top voters of all time, or of a period; empty when they are not among the `top.size` places kept. |
-| `%xalivote_top_name_<n>%`, `%xalivote_top_votes_<n>%` | The player in place *n* (from 1) of the top voters, and their votes. Empty past the last. |
-| `%xalivote_top_<period>_name_<n>%`, `%xalivote_top_<period>_votes_<n>%` | The same for a period: `%xalivote_top_week_name_1%`, `%xalivote_top_rolling_day_votes_3%`. |
+| `%xvote_votes%` | The player's votes in all, online or not. |
+| `%xvote_votes_<period>%` | The player's votes in a [period](#periods): `%xvote_votes_week%`, `%xvote_votes_rolling_month%`. Read in the background like the votes of a player who is not online, so empty at first and up to 30 seconds behind. |
+| `%xvote_position%`, `%xvote_position_<period>%` | The player's place among the top voters of all time, or of a period; empty when they are not among the `top.size` places kept. |
+| `%xvote_top_name_<n>%`, `%xvote_top_votes_<n>%` | The player in place *n* (from 1) of the top voters, and their votes. Empty past the last. |
+| `%xvote_top_<period>_name_<n>%`, `%xvote_top_<period>_votes_<n>%` | The same for a period: `%xvote_top_week_name_1%`, `%xvote_top_rolling_day_votes_3%`. |
 
 #### Periods
 
@@ -245,12 +245,12 @@ Every top is over one period of the server's clock, which is its time zone (or `
 Every vote counted is also written to `<prefix>vote_log` with the time it was counted (`at`, milliseconds since the epoch) and the service
 it came from, and a period's top is the votes of the log whose time is inside it: nothing is ever reset. The top of all time is read from the
 totals. The menu of the top voters, `/vote top` without a period, shows all of time.
-| `%xalivote_party_progress%` | Votes counted toward the next party. |
-| `%xalivote_party_needed%` | `party.votes`. |
-| `%xalivote_party_remaining%` | Votes still missing. |
-| `%xalivote_parties%` | How many parties there have been. |
-| `%xalivote_party_enabled%` | `true` or `false`. |
-| `%xalivote_links%` | How many links there are. |
+| `%xvote_party_progress%` | Votes counted toward the next party. |
+| `%xvote_party_needed%` | `party.votes`. |
+| `%xvote_party_remaining%` | Votes still missing. |
+| `%xvote_parties%` | How many parties there have been. |
+| `%xvote_party_enabled%` | `true` or `false`. |
+| `%xvote_links%` | How many links there are. |
 
 ### Working with other plugins
 
@@ -293,7 +293,7 @@ The other way round, a voucher can ask for votes through PlaceholderAPI, with Xa
 ```yaml
 conditions:
   - type: placeholder
-    value: "%xalivote_votes%"
+    value: "%xvote_votes%"
     operator: ">="
     expected: "10"
 ```
