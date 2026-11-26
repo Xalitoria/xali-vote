@@ -3,6 +3,7 @@ package mc.xalitoria.vote.paper.command
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.xalitoria.util.bukkit.visiblePlayerNames
 import com.xalitoria.util.message.LocalizedPlaceholders
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.info
@@ -53,7 +54,8 @@ class VoteCommand(private val plugin: XaliVote) {
             .executes { run(it) { sender -> stats(sender, null) } }
             .then(Commands.argument("player", StringArgumentType.word())
                 .suggests { context, builder ->
-                    plugin.server.onlinePlayers.map { it.name }.filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
+                    plugin.server.visiblePlayerNames(context.source.sender)
+                        .filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
                     builder.buildFuture()
                 }
                 .executes { run(it) { sender -> stats(sender, it.getArgument("player", String::class.java)) } },
