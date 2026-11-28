@@ -1,14 +1,12 @@
 package com.xalitoria.vote.protocol
 
+import com.xalitoria.link.SignedFrames
 import com.xalitoria.vote.config.VoteConfig
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.IOException
-import java.security.MessageDigest
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * What the proxy plugin and the servers tell each other.
@@ -49,51 +47,23 @@ object Protocol {
     /** The most links, so that [Message.Settings] always fits a frame. */
     const val MAX_LINKS = 40
 
-    private const val MAC_BYTES = 32
-    private const val VERSION = 1
+    private val frames = SignedFrames(MAX_FRAME, MAX_SKEW_MILLIS)
 
     // The numbers are part of the wire format: only ever add to the end.
     private const val SETTINGS = 0
     private const val PARTY = 1
 
     /** Whether [frame] could be a sealed message, which is all the proxy asks before it passes the frame on. */
-    fun isFrame(frame: ByteArray): Boolean = frame.size in (MAC_BYTES + 1)..MAX_FRAME
+    fun isFrame(frame: ByteArray): Boolean = frames.isFrame(frame)
 
     /** [message] signed with [secret], made at [now] (milliseconds since the epoch); throws if it is too big for a frame. */
-    fun seal(secret: String, message: Message, now: Long = System.currentTimeMillis()): ByteArray {
-        val inner = ByteArrayOutputStream().also { bytes ->
-            DataOutputStream(bytes).apply {
-                writeByte(VERSION)
-                writeLong(now)
-                write(encode(message))
-            }
-        }.toByteArray()
-        val frame = ByteArrayOutputStream().also { DataOutputStream(it).apply { write(mac(secret, inner)); write(inner) } }.toByteArray()
-        require(frame.size <= MAX_FRAME) { "A message has at most $MAX_FRAME bytes, and this one has ${frame.size}" }
-        return frame
-    }
+    fun seal(secret: String, message: Message, now: Long = System.currentTimeMillis()): ByteArray = frames.seal(secret, encode(message), now)
 
     /**
      * The message in a [frame], read at [now]; null when it is unsigned, forged, signed with another secret, cut short, made by a
      * clock that is more than [MAX_SKEW_MILLIS] away, or of a kind this version does not know.
      */
-    fun open(secret: String?, frame: ByteArray, now: Long = System.currentTimeMillis()): Message? {
-        val secret = secret.orEmpty()
-        if (secret.isBlank() || !isFrame(frame)) return null
-        val input = DataInputStream(ByteArrayInputStream(frame))
-        val mac = input.readNBytes(MAC_BYTES)
-        val inner = input.readAllBytes()
-        if (!MessageDigest.isEqual(mac, mac(secret, inner))) return null
-        return try {
-            DataInputStream(ByteArrayInputStream(inner)).run {
-                if (readUnsignedByte() != VERSION) return null
-                if (kotlin.math.abs(now - readLong()) > MAX_SKEW_MILLIS) return null
-                decode(this)
-            }
-        } catch (e: IOException) {
-            null
-        }
-    }
+    fun open(secret: String?, frame: ByteArray, now: Long = System.currentTimeMillis()): Message? = frames.openWith(secret, frame, now) { decode(this) }
 
     /** [message] without a signature, to keep a copy of it on disk. */
     fun encode(message: Message): ByteArray = ByteArrayOutputStream().also { bytes ->
@@ -151,9 +121,4 @@ object Protocol {
         if (count !in 0..1_000) throw IOException("Too many strings: $count")
         return List(count) { readUTF() }
     }
-
-    // Whitespace around the secret is trimmed on both sides, since a secret file usually ends in a newline.
-    private fun mac(secret: String, data: ByteArray): ByteArray = Mac.getInstance("HmacSHA256")
-        .apply { init(SecretKeySpec(secret.trim().toByteArray(), "HmacSHA256")) }
-        .doFinal(data)
 }

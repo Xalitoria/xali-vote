@@ -15,8 +15,9 @@ dependencies {
     api(libs.kotlinx.serialization)
     api(libs.kaml)
     api(libs.bundles.exposed)
-    api(libs.bundles.database)
+    api(libs.xalicraft.database)
     api(libs.xalicraft.util)
+    api(libs.xalicraft.link)
 
     compileOnly(libs.velocity.api)
     compileOnly(libs.nuvotifier.velocity)
