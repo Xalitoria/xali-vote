@@ -28,6 +28,7 @@ paper {
     main = "mc.xalitoria.vote.paper.XaliVote"
     apiVersion = "1.21"
     author = "audizian"
+    website = "https://github.com/Xalitoria/xali-vote"
     description = "Saves NuVotifier votes, rewards them, runs vote parties and lists the vote links, with XaliMenu, XaliRedeem and PlaceholderAPI hooks."
     load = Load.POSTWORLD
     foliaSupported = true
@@ -50,6 +51,7 @@ velocity {
     id = "xalivote"
     main = "mc.xalitoria.vote.velocity.XaliVote"
     author = "audizian"
+    url = "https://github.com/Xalitoria/xali-vote"
     description = "Saves NuVotifier votes and dispatches reward commands on player login."
     relocateSources = true
     dependencies {
