@@ -1,6 +1,6 @@
 package com.xalitoria.vote.protocol
 
-import com.xalitoria.link.SignedFrames
+import com.xalitoria.util.link.SignedFrames
 import com.xalitoria.vote.config.VoteConfig
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream

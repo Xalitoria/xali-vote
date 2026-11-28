@@ -5,7 +5,6 @@ import com.xalitoria.vote.protocol.Protocol
 import com.xalitoria.vote.resolveCommands
 import com.xalitoria.vote.usableLinks
 import com.xalitoria.vote.webAddress
-import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

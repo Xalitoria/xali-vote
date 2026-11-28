@@ -7,7 +7,6 @@ import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ServerConnection
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier
 import com.velocitypowered.api.util.ServerLink
-import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.protocol.Protocol
 import com.xalitoria.vote.usableLinks

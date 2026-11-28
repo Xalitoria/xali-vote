@@ -3,7 +3,6 @@ package mc.xalitoria.vote.paper.board
 import com.xalitoria.util.cache.OfflineCache
 import com.xalitoria.util.kotlin.parseDuration
 import com.xalitoria.util.time.Period
-import com.xalitoria.util.time.PeriodClock
 import com.xalitoria.util.time.Snapshot
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.PartyRepository
