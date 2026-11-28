@@ -6,13 +6,13 @@ import com.velocitypowered.api.command.BrigadierCommand
 import com.velocitypowered.api.command.CommandSource
 import com.velocitypowered.api.proxy.ProxyServer
 import com.xalitoria.util.config.YamlFile
+import com.xalitoria.util.proxy.ForwardingSecret
 import com.xalitoria.vote.VoteFlow
 import com.xalitoria.vote.VoteHost
 import com.xalitoria.vote.config.RewardEntry
 import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.db.DatabaseManager
 import com.xalitoria.vote.defaultRewardsConfig
-import com.xalitoria.vote.protocol.ForwardingSecret
 import kotlinx.coroutines.*
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer

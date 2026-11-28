@@ -1,6 +1,5 @@
 import com.xalitoria.vote.config.RewardEntry
 import com.xalitoria.vote.config.VoteConfig
-import com.xalitoria.vote.protocol.ForwardingSecret
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.protocol.Protocol
 import com.xalitoria.vote.resolveCommands
@@ -78,30 +77,6 @@ class Sharing {
         assertEquals(settings, Protocol.decode(Protocol.encode(settings)))
         assertNull(Protocol.decode(byteArrayOf(9)))
         assertNull(Protocol.decode(byteArrayOf()))
-    }
-
-    @Test
-    fun `a server is behind Velocity when paper-global enables forwarding and has a secret`() {
-        val folder = Files.createTempDirectory("xalivote-server")
-        assertEquals("", ForwardingSecret.ofServer(folder))
-        Files.createDirectories(folder.resolve("config"))
-        Files.writeString(folder.resolve("config/paper-global.yml"), "proxies:\n  velocity:\n    enabled: false\n    secret: abc\n")
-        assertEquals("", ForwardingSecret.ofServer(folder))
-        Files.writeString(folder.resolve("config/paper-global.yml"), "other: 1\nproxies:\n  velocity:\n    enabled: true\n    secret: abc\n")
-        assertEquals("abc", ForwardingSecret.ofServer(folder))
-    }
-
-    @Test
-    fun `the proxy reads the secret from the file velocity toml names`() {
-        val folder = Files.createTempDirectory("xalivote-proxy")
-        assertNull(ForwardingSecret.ofProxy(folder).takeIf { System.getenv("VELOCITY_FORWARDING_SECRET") == null })
-        Files.writeString(folder.resolve("forwarding.secret"), "plain\n")
-        if (System.getenv("VELOCITY_FORWARDING_SECRET") == null) {
-            assertEquals("plain\n", ForwardingSecret.ofProxy(folder))
-            Files.writeString(folder.resolve("velocity.toml"), "forwarding-secret-file = \"other.secret\"\n")
-            Files.writeString(folder.resolve("other.secret"), "named")
-            assertEquals("named", ForwardingSecret.ofProxy(folder))
-        }
     }
 }
 

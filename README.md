@@ -385,7 +385,6 @@ user $ ./gradlew :vote:common:test :vote:velocity:test
 | `Storage` (same file) | The database on SQLite: each player counts their own votes from 1, votes that arrive at once get a number each, and pending votes are claimed once, oldest first. |
 | `PartyCount` (`Party.kt`) | The party counter: a party every so many votes, exactly one start for votes that arrive at once, catching up when the setting is lowered, and the top voters' order; the log of votes with their time, the top of the calendar and rolling periods and their edges, and the votes of a player in every period. |
 | `Flow` (same file) | `VoteFlow` on a host that only records: online and offline votes, vouchers, a party's `once` and `commands`, a party another server started, and no counting while it is off. |
-| `OfflineReads` | What the placeholders keep of a player who is not online: empty until the first read, a player with no row, a read again when it is old or invalid, a read that fails, and a player who is forgotten. |
 | `Links` (`Sharing.kt`) | Which addresses a link may have, and that a bad link is left out and reported. |
 | `Sharing` (same file) | The signed messages: they survive the trip, and a wrong secret, a changed byte, an old time or a cut frame is turned away; too many links are cut; the forwarding secret is found in `paper-global.yml` and `velocity.toml`. |
 | `Vouchers` (same file) | `vouchers` become commands only when something can give them. |

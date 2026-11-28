@@ -4,6 +4,7 @@ import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlNamingStrategy
 import com.xalitoria.util.bukkit.coroutineScope
+import com.xalitoria.util.bukkit.forwardingSecret
 import com.xalitoria.util.bukkit.register
 import com.xalitoria.util.bukkit.runConsoleCommand
 import com.xalitoria.util.config.YamlFile
@@ -13,7 +14,6 @@ import com.xalitoria.vote.config.RewardEntry
 import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.db.DatabaseManager
 import com.xalitoria.vote.defaultRewardsConfig
-import com.xalitoria.vote.protocol.ForwardingSecret
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.usableLinks
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
@@ -235,7 +235,7 @@ class XaliVote : JavaPlugin(), VoteHost {
             return
         }
         if (proxyLink != null) return
-        val secret = ForwardingSecret.ofServer(server.pluginsFolder.toPath().toAbsolutePath().parent)
+        val secret = forwardingSecret()
         if (secret.isBlank()) {
             debug("No Velocity forwarding in config/paper-global.yml: not behind a proxy, or it is not set up yet")
             return

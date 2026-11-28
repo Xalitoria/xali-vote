@@ -1,5 +1,6 @@
 package mc.xalitoria.vote.paper.board
 
+import com.xalitoria.util.cache.OfflineCache
 import com.xalitoria.util.kotlin.parseDuration
 import com.xalitoria.util.time.Period
 import com.xalitoria.util.time.PeriodClock
@@ -10,7 +11,6 @@ import com.xalitoria.vote.db.repository.VoteCountRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import com.xalitoria.vote.OfflineCache
 import mc.xalitoria.vote.paper.XaliVote
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
