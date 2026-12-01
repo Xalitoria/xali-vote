@@ -10,9 +10,6 @@ import net.xalitoria.menu.Catalog
 import net.xalitoria.menu.MenuContext
 import net.xalitoria.menu.XaliMenuApi
 import org.bukkit.entity.Player
-import kotlin.io.path.createDirectories
-import kotlin.io.path.exists
-import kotlin.io.path.writeText
 
 /**
  * XaliMenu's side of this plugin. It is only made when `menu.enabled` is on and XaliMenu is installed, because it loads XaliMenu's
@@ -25,7 +22,7 @@ import kotlin.io.path.writeText
  * - the action `xalivote:link`, `url = "{url}"`, which tells the player the link in chat, where it can be clicked, since a menu
  *   cannot open a web page by itself.
  *
- * And it writes the two menus that `/vote` and `/vote top` open.
+ * And it keeps the two menus that `/vote` and `/vote top` open in its own folder, which XaliMenu reads as the namespace `xalivote`.
  */
 class MenuHook(private val plugin: XaliVote) {
     private val api = XaliMenuApi.get()
@@ -36,12 +33,22 @@ class MenuHook(private val plugin: XaliVote) {
         api.registerAction(plugin, LINK) { s -> OpenLink(plugin, s.requireString("url"), s.string("name", "{name}")) }
     }
 
-    private fun has(name: String): Boolean = name in api.menus
+    /** The folder this plugin keeps its menus in, which XaliMenu reads as the namespace `xalivote`. */
+    val menuFolder: java.nio.file.Path get() = plugin.dataPath.resolve("menus")
+
+    /** Has XaliMenu read [menuFolder] (the menus are `xalivote:vote` and `xalivote:top`). Returns the namespace in effect. */
+    fun registerMenus(): String = api.registerMenuFolder(plugin, menuFolder.toFile())
+
+    /**
+     * The id of the menu the config names: an id that is loaded as it is written (a menu of the server's own, or `xalivote:top`), else this plugin's
+     * own menu of that name, which is also what the id comes to when another place wanted the namespace and every id is a folder's path.
+     */
+    private fun idOf(name: String): String? = if (name in api.menus) name else api.menuId(plugin, ShippedMenus.current(name))
 
     private fun open(player: Player, name: String): Boolean {
-        if (!has(name)) return false
+        val id = idOf(name) ?: return false
         // Opening is done on the thread of the player.
-        player.runTask(plugin) { api.open(player, name) }
+        player.runTask(plugin) { api.open(player, id) }
         return true
     }
 
@@ -51,20 +58,25 @@ class MenuHook(private val plugin: XaliVote) {
     /** Opens the menu of the top voters for [player]; false if there is none. */
     fun openTop(player: Player): Boolean = open(player, plugin.voteConfig.menu.top)
 
-    /** Writes the menus into XaliMenu's folder where they are missing; true if it wrote any, false if XaliMenu keeps no folder to write into. */
-    fun writeMenus(): Boolean {
-        val directory = plugin.server.pluginManager.getPlugin("XaliMenu")?.dataPath?.resolve("menus") ?: return false
-        val settings = plugin.voteConfig.menu
-        var wrote = false
-        for ([name, resource] in listOf(settings.name to "/menu/vote.conf", settings.top to "/menu/votetop.conf")) {
-            val file = directory.resolve("$name.conf")
-            if (file.exists()) continue
-            val text = MenuHook::class.java.getResourceAsStream(resource)?.use { String(it.readAllBytes(), Charsets.UTF_8) } ?: continue
-            directory.createDirectories()
-            file.writeText(text)
-            wrote = true
-        }
-        return wrote
+    /** Writes the menus into [menuFolder], where they differ from what is there. Returns the names written. */
+    fun writeMenus(): List<String> = ShippedMenus.write(
+        menuFolder,
+        ShippedMenus.NAMES.associateWith { name ->
+            MenuHook::class.java.getResourceAsStream("/menu/$name.conf")?.use { String(it.readAllBytes(), Charsets.UTF_8) } ?: error("the menu $name is not in the jar")
+        },
+    )
+
+    /** The files an earlier version wrote into XaliMenu's own menus folder, which are not used any more (see [ShippedMenus.leftovers]). */
+    fun leftovers(): List<ShippedMenus.Leftover> {
+        val dir = plugin.server.pluginManager.getPlugin("XaliMenu")?.dataPath?.resolve("menus") ?: return []
+        return ShippedMenus.leftovers(dir)
+    }
+
+    /** What the config names for the shipped menu [menu]: the id or name it opens. */
+    fun configured(menu: String): String? = when (menu) {
+        "vote" -> plugin.voteConfig.menu.name
+        "top" -> plugin.voteConfig.menu.top
+        else -> null
     }
 
     private class LinkCatalog(private val plugin: XaliVote) : Catalog {

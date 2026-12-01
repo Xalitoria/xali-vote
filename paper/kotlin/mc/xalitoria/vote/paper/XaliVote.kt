@@ -268,7 +268,25 @@ class XaliVote : JavaPlugin(), VoteHost {
         try {
             val hook = MenuHook(this)
             menu = hook
-            if (settings.writeMenus && hook.writeMenus()) logger.info("The vote menus are in plugins/XaliMenu/menus; /xmenu reload reads them if XaliMenu has already started")
+            if (settings.writeMenus) {
+                val written = hook.writeMenus()
+                if (written.isNotEmpty()) logger.info("Wrote the menus ${written.joinToString()} into plugins/XaliVote/menus")
+            }
+            val namespace = hook.registerMenus()
+            for (left in hook.leftovers()) {
+                val file = "plugins/XaliMenu/menus/${left.file}.conf"
+                val shipped = "$namespace:${left.menu}"
+                val key = if (left.menu == "vote") "menu.name" else "menu.top"
+                logger.warning(
+                    if (hook.configured(left.menu) == left.file) {
+                        "$file was written by an earlier XaliVote, and $key in the config still names it, so it is what opens. Set $key to \"$shipped\" and delete the file to use the menu XaliVote keeps up to date" +
+                            if (left.oldDefault) " (it is an old default that XaliMenu cannot draw: layout and legend became matrix)." else "."
+                    } else {
+                        "$file was written by an earlier XaliVote and is not used any more: the menu opened is $shipped. " +
+                            if (left.oldDefault) "It is an old default that XaliMenu cannot draw (layout and legend became matrix): delete it." else "Delete it, or keep it as your own menu and set $key to \"${left.file}\"."
+                    },
+                )
+            }
         } catch (e: Exception) {
             logger.severe("Failed to connect to XaliMenu; /vote lists the links in chat instead: ${e.message}")
         }

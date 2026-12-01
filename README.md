@@ -57,8 +57,7 @@ The Velocity plugin is `mc.xalitoria.vote.velocity.XaliVote`, created by the gen
 ### Removal
 
 Delete the jar. `plugins/XaliVote/` (`plugins/xalivote/` on Velocity) and the tables `<prefix>votes`, `<prefix>vote_counts`, `<prefix>vote_log`
-and `<prefix>vote_party` stay; delete them to forget the votes. The menus that were written into `plugins/XaliMenu/menus`
-(`vote.conf`, `votetop.conf`) stay as well.
+and `<prefix>vote_party` stay; delete them to forget the votes. `plugins/XaliVote/menus` stays, and so does any menu of your own in `plugins/XaliMenu/menus`.
 
 ## Configuration
 
@@ -99,9 +98,9 @@ On Velocity the same files, except the last two, are in `plugins/xalivote/`.
 | `top.time-zone` | *(empty)* | The clock the calendar periods of the top follow, a time zone such as `Europe/Paris`. Empty is the server's own. See [Periods](#periods). |
 | `top.week-starts-on` | `monday` | The first day of a calendar week: `monday` (ISO 8601, the week number calendars show), `sunday`... |
 | `menu.enabled` | `true` | Use XaliMenu for `/vote` when it is installed. |
-| `menu.name` | `vote` | The menu `/vote` opens. |
-| `menu.top` | `votetop` | The menu of the top voters. |
-| `menu.write-menus` | `true` | Write the two menus into `plugins/XaliMenu/menus` where they are missing. |
+| `menu.name` | `xalivote:vote` | The menu `/vote` opens: an id, or the name of a menu of your own in `plugins/XaliMenu/menus`. |
+| `menu.top` | `xalivote:top` | The menu of the top voters. |
+| `menu.write-menus` | `true` | Keep the two shipped menus in `plugins/XaliVote/menus` up to date: they are written again at every start, so a change made there is lost. |
 | `proxy.enabled` | `true` | Behind Velocity, use the proxy plugin's links and party; on the proxy, tell the servers. See [Behind Velocity](#behind-velocity). |
 
 > [!NOTE]
@@ -256,9 +255,8 @@ totals. The menu of the top voters, `/vote top` without a period, shows all of t
 
 #### XaliMenu
 
-With XaliMenu installed and `menu.enabled`, `/vote` opens a menu and `/vote top` another; XaliVote writes `vote.conf` and
-`votetop.conf` into `plugins/XaliMenu/menus` where they are missing (`menu.write-menus`) and they are plain XaliMenu menus from
-then on. `/xmenu reload` reads them if XaliMenu has already started. XaliVote adds three things to XaliMenu, so any menu can use them:
+With XaliMenu installed and `menu.enabled`, `/vote` opens a menu and `/vote top` another; XaliVote keeps `vote.conf` and
+`top.conf` in its own folder, `plugins/XaliVote/menus`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xalivote`: they are the menus `xalivote:vote` and `xalivote:top`. They are written again at every start where they differ (`menu.write-menus`), so **a change made there is lost**; XaliMenu's web editor shows them as *kept by a plugin* and does not save them. This needs XaliMenu 0.8.0 or newer. To change one, copy it to `plugins/XaliMenu/menus` under a name of your own and set `menu.name` or `menu.top` to that name. An earlier XaliVote wrote `vote.conf` and `votetop.conf` into XaliMenu's folder: they are no longer used, the log says so at the start, and an old config that names them still opens them until you set the new ids and delete the files. `/xmenu reload` reads them if XaliMenu has already started. XaliVote adds three things to XaliMenu, so any menu can use them:
 
 | What | Name | Does |
 |---|---|---|

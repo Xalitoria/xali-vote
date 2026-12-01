@@ -81,9 +81,12 @@ data class VoteConfig(
     @Serializable
     data class Menu(
         val enabled: Boolean = true,
-        /** The menu `/vote` opens; the menu of the top voters is [top]. */
-        val name: String = "vote",
-        val top: String = "votetop",
+        /**
+         * The menu `/vote` opens, and the menu of the top voters, [top]: an id, such as `xalivote:vote`, or the name of a menu of the server's own in
+         * XaliMenu's folder. The shipped ones are kept in `plugins/XaliVote/menus` and written again at every start.
+         */
+        val name: String = "xalivote:vote",
+        val top: String = "xalivote:top",
         @SerialName("write-menus")
         val writeMenus: Boolean = true,
     )

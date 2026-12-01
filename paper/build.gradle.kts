@@ -29,6 +29,10 @@ dependencies {
     compileOnly(libs.xali.menu.api)
 }
 
+tasks.test {
+    useJUnitPlatform()
+}
+
 tasks {
     jar { enabled = false }
     shadowJar {
