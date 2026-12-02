@@ -33,7 +33,7 @@ data class MessageConfig(
     val partyProgress: String = "&7{progress|number} of {votes|number} votes counted, &f{remaining|number} &7to go. Parties so far: &f{parties|number}.",
     val partyOff: String = "There is no vote party on this server.",
     val noMenu: String = "There is no menu, so here is the list instead.",
-    val menusReset: String = "Reset to the shipped version: {menus}.",
+    val menusReset: String = "Reset to the shipped version: {menus}. A file that was there is kept beside it as .conf.bak.",
     val menusCurrent: String = "Nothing to reset: that is already the shipped version.",
     val menusUnknown: String = "There is no menu {name}. The menus: {menus}.",
     val menusUnavailable: String = "The menus are not turned on, or XaliMenu is not installed.",
