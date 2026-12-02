@@ -83,7 +83,7 @@ data class VoteConfig(
         val enabled: Boolean = true,
         /**
          * The menu `/vote` opens, and the menu of the top voters, [top]: an id, such as `xalivote:vote`, or the name of a menu of the server's own in
-         * XaliMenu's folder. The shipped ones are kept in `plugins/XaliVote/menus` and written again at every start.
+         * XaliMenu's folder. The shipped ones are written into `plugins/XaliVote/menus` when missing and never changed after.
          */
         val name: String = "xalivote:vote",
         val top: String = "xalivote:top",

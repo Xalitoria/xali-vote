@@ -270,7 +270,7 @@ class XaliVote : JavaPlugin(), VoteHost {
             menu = hook
             if (settings.writeMenus) {
                 val written = hook.writeMenus()
-                if (written.isNotEmpty()) logger.info("Wrote the menus ${written.joinToString()} into plugins/XaliVote/menus")
+                if (written.isNotEmpty()) logger.info("Wrote the missing menus ${written.joinToString()} into plugins/XaliVote/menus")
             }
             val namespace = hook.registerMenus()
             for (left in hook.leftovers()) {
@@ -279,7 +279,7 @@ class XaliVote : JavaPlugin(), VoteHost {
                 val key = if (left.menu == "vote") "menu.name" else "menu.top"
                 logger.warning(
                     if (hook.configured(left.menu) == left.file) {
-                        "$file was written by an earlier XaliVote, and $key in the config still names it, so it is what opens. Set $key to \"$shipped\" and delete the file to use the menu XaliVote keeps up to date" +
+                        "$file was written by an earlier XaliVote, and $key in the config still names it, so it is what opens. Set $key to \"$shipped\" and delete the file to use the menu XaliVote ships" +
                             if (left.oldDefault) " (it is an old default that XaliMenu cannot draw: layout and legend became matrix)." else "."
                     } else {
                         "$file was written by an earlier XaliVote and is not used any more: the menu opened is $shipped. " +

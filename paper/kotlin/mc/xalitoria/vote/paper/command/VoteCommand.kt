@@ -3,6 +3,9 @@ package mc.xalitoria.vote.paper.command
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
+import com.xalitoria.util.bukkit.runOwned
+import com.xalitoria.util.bukkit.runTask
+import com.xalitoria.util.bukkit.suggestMatching
 import com.xalitoria.util.bukkit.visiblePlayerNames
 import com.xalitoria.util.message.LocalizedPlaceholders
 import com.xalitoria.util.message.fail
@@ -18,6 +21,7 @@ import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import kotlinx.coroutines.launch
 import mc.xalitoria.vote.paper.XaliVote
+import mc.xalitoria.vote.paper.external.ShippedMenus
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
 import org.bukkit.command.CommandSender
@@ -60,6 +64,16 @@ class VoteCommand(private val plugin: XaliVote) {
                 }
                 .executes { run(it) { sender -> stats(sender, it.getArgument("player", String::class.java)) } },
             ),
+        )
+        .then(Commands.literal("admin")
+            .requires { it.sender.hasPermission(ADMIN) }
+            .then(Commands.literal("menus").then(Commands.literal("reset")
+                .executes { run(it) { sender -> resetMenus(sender, null) } }
+                .then(Commands.argument("menu", StringArgumentType.word())
+                    .suggests { _, builder -> builder.suggestMatching(ShippedMenus.NAMES) }
+                    .executes { run(it) { sender -> resetMenus(sender, it.getArgument("menu", String::class.java)) } },
+                ),
+            )),
         )
         .then(Commands.literal("reload")
             .requires { it.sender.hasPermission(ADMIN) }
@@ -138,6 +152,26 @@ class VoteCommand(private val plugin: XaliVote) {
                 plugin.logger.warning("Could not read the votes of $target: ${e.message}")
                 sender fail msg.databaseFailed
             }
+        }
+    }
+
+    /** Puts the shipped menu [name], or every one, back over what is in the plugin's folder, and has XaliMenu read the menus again. */
+    private fun resetMenus(sender: CommandSender, name: String?) {
+        val hook = plugin.menu ?: return run { sender fail msg.menusUnavailable }
+        val menu = name?.let { ShippedMenus.current(it.lowercase()) }
+        if (menu != null && menu !in ShippedMenus.NAMES) {
+            sender fail fill(msg.menusUnknown, "name" to name.verbatim(), "menus" to ShippedMenus.NAMES.joinToString())
+            return
+        }
+        val written = hook.resetMenus(menu)
+        if (written.isEmpty()) {
+            sender info msg.menusCurrent
+            return
+        }
+        // Registering the folder again is what has XaliMenu read it, which it does on the global thread.
+        plugin.runTask {
+            hook.registerMenus()
+            sender.runOwned(plugin) { sender pass fill(msg.menusReset, "menus" to written.joinToString()) }
         }
     }
 
