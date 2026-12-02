@@ -164,14 +164,14 @@ class VoteCommand(private val plugin: XaliVote) {
             return
         }
         val written = hook.resetMenus(menu)
-        if (written.isEmpty()) {
-            sender info msg.menusCurrent
-            return
-        }
-        // Registering the folder again is what has XaliMenu read it, which it does on the global thread.
+        // Registering the folder again is what has XaliMenu read it, which it does on the global thread. With nothing written
+        // too: what XaliMenu has loaded may be older than the files.
         plugin.runTask {
             hook.registerMenus()
-            sender.runOwned(plugin) { sender pass fill(msg.menusReset, "menus" to written.joinToString()) }
+            sender.runOwned(plugin) {
+                if (written.isEmpty()) sender info msg.menusCurrent
+                else sender pass fill(msg.menusReset, "menus" to written.joinToString())
+            }
         }
     }
 

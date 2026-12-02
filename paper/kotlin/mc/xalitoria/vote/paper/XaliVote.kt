@@ -1,5 +1,6 @@
 package mc.xalitoria.vote.paper
 
+import com.xalitoria.util.bukkit.runTask
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlNamingStrategy
@@ -257,7 +258,19 @@ class XaliVote : JavaPlugin(), VoteHost {
             menu = null
             return
         }
-        if (menu != null) return
+        menu?.let { connected ->
+            // A reload: what is missing is written again, and XaliMenu told to read it.
+            if (settings.writeMenus) try {
+                val written = connected.writeMenus()
+                if (written.isNotEmpty()) {
+                    logger.info("Wrote the missing menus ${written.joinToString()} into plugins/XaliVote/menus")
+                    runTask { connected.registerMenus() }
+                }
+            } catch (e: Exception) {
+                logger.severe("Could not write the missing menus: ${e.message}")
+            }
+            return
+        }
         if (!pm.isPluginEnabled("XaliMenu")) {
             logger.info("menu.enabled is on, but XaliMenu is not installed: /vote lists the links in chat instead")
             return
