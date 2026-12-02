@@ -205,9 +205,6 @@ class XaliVote : JavaPlugin(), VoteHost {
         voteConfig.validate()
         rewardsConfigFile.load()
         messagesFile.load()
-        // Written again so that a setting added by an update shows up in the file.
-        configFile.save()
-        messagesFile.save()
     }
 
     /** The proxy plugin shared [settings]: they replace this server's links and party until the proxy says otherwise. */

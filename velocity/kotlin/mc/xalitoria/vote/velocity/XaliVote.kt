@@ -101,7 +101,6 @@ class XaliVote(
 
         configFile.load()
         rewardsConfigFile.load()
-        configFile.save()
 
         try {
             DatabaseManager.connect(dataDirectory.toFile(), voteConfig.database)
@@ -153,7 +152,6 @@ class XaliVote(
         ).load()
         configFile.load()
         rewardsConfigFile.load()
-        configFile.save()
         warnAboutVouchers()
         enableRelay()
         relay?.shareAll()

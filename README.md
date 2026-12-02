@@ -73,7 +73,9 @@ and `<prefix>vote_party` stay; delete them to forget the votes. `plugins/XaliVot
 
 On Velocity the same files, except the last two, are in `plugins/xalivote/`.
 
-`config.yml` is written again after it is read, so a setting added by an update shows up in the file. Comments in it are not kept.
+A YAML file the plugin writes (the configuration, the language, the rewards; on the proxy too) is written with its defaults when it is missing and
+**never rewritten after**, so your comments and layout stay. A setting or message that a later version adds takes its default
+until you add it yourself; to get a fresh file with everything in it, rename yours and reload.
 
 ### config.yml
 
@@ -257,7 +259,7 @@ totals. The menu of the top voters, `/vote top` without a period, shows all of t
 #### XaliMenu
 
 With XaliMenu installed and `menu.enabled`, `/vote` opens a menu and `/vote top` another; XaliVote keeps `vote.conf` and
-`top.conf` in its own folder, `plugins/XaliVote/menus`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xalivote`: they are the menus `xalivote:vote` and `xalivote:top`. A menu is written only when its file is missing (`menu.write-menus`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/vote admin menus reset [menu]` puts the shipped version back, replacing your changes, and has XaliMenu read it. XaliMenu's web editor shows them as *kept by a plugin* and does not save them, so edit the files themselves. This needs XaliMenu 0.8.0 or newer. An earlier XaliVote wrote `vote.conf` and `votetop.conf` into XaliMenu's folder: they are no longer used, the log says so at the start, and an old config that names them still opens them until you set the new ids and delete the files. `/xmenu reload` reads them if XaliMenu has already started. XaliVote adds three things to XaliMenu, so any menu can use them:
+`top.conf` in its own folder, `plugins/XaliVote/menus`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xalivote`: they are the menus `xalivote:vote` and `xalivote:top`. A menu is written only when its file is missing (`menu.write-menus`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/vote admin menus reset [menu]` puts the shipped version back, replacing your changes, and has XaliMenu read it. XaliMenu's web editor (0.10.0 or newer) edits and saves them too, keeping the comment at the head of each file. This needs XaliMenu 0.8.0 or newer. An earlier XaliVote wrote `vote.conf` and `votetop.conf` into XaliMenu's folder: they are no longer used, the log says so at the start, and an old config that names them still opens them until you set the new ids and delete the files. `/xmenu reload` reads them if XaliMenu has already started. XaliVote adds three things to XaliMenu, so any menu can use them:
 
 | What | Name | Does |
 |---|---|---|
