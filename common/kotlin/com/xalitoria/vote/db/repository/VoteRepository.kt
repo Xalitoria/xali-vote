@@ -3,9 +3,12 @@ package com.xalitoria.vote.db.repository
 import com.xalitoria.vote.db.tables.VoteTable
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import java.util.Locale
 
 object VoteRepository {
     /** Queues one pending vote for an offline player. Call inside a transaction. */
@@ -21,16 +24,27 @@ object VoteRepository {
 
     /**
      * Atomically claims all pending votes for [playerName], ordered oldest-first.
-     * Returns the vote numbers for reward resolution. Call inside a transaction.
+     * Deletes each row by its own id so votes inserted concurrently are never dropped and two servers never double-claim.
+     * Call inside a transaction.
      */
-    fun claimAll(playerName: String): List<Long> = VoteTable.selectAll()
-        .where { VoteTable.playerName eq playerName }
-        .orderBy(VoteTable.timestamp, SortOrder.ASC)
-        .map { it[VoteTable.voteNumber] }
-        .takeIf { it.isNotEmpty() }
-        ?.also { VoteTable.deleteWhere { VoteTable.playerName eq playerName } }
-        .orEmpty()
+    fun claimAll(playerName: String): List<Long> {
+        val target = playerName.lowercase(Locale.ROOT)
+        val rows = VoteTable.select(VoteTable.id, VoteTable.voteNumber)
+            .where { VoteTable.playerName.lowerCase() eq target }
+            .orderBy(VoteTable.timestamp, SortOrder.ASC)
+            .map { it[VoteTable.id] to it[VoteTable.voteNumber] }
+        if (rows.isEmpty()) return emptyList()
+        val claimed = ArrayList<Long>(rows.size)
+        for ([id, voteNumber] in rows) {
+            if (VoteTable.deleteWhere { VoteTable.id eq id } == 1) {
+                claimed.add(voteNumber)
+            }
+        }
+        return claimed
+    }
 
-    fun hasPending(playerName: String): Boolean =
-        VoteTable.selectAll().where { VoteTable.playerName eq playerName }.any()
+    fun hasPending(playerName: String): Boolean {
+        val target = playerName.lowercase(Locale.ROOT)
+        return VoteTable.selectAll().where { VoteTable.playerName.lowerCase() eq target }.any()
+    }
 }

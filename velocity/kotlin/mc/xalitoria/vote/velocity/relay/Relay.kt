@@ -7,10 +7,10 @@ import com.velocitypowered.api.proxy.Player
 import com.velocitypowered.api.proxy.ServerConnection
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier
 import com.velocitypowered.api.util.ServerLink
+import com.xalitoria.util.message.toComponent
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.protocol.Protocol
 import com.xalitoria.vote.usableLinks
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import mc.xalitoria.vote.velocity.XaliVote
 import java.util.concurrent.ConcurrentHashMap
 
@@ -90,10 +90,12 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
     /** Puts the vote links in the player's Server Links screen when `server-links.enabled` is on. */
     private fun serverLinks(player: Player) {
         val config = plugin.voteConfig
-        if (!config.serverLinks.enabled) return
-        val serializer = LegacyComponentSerializer.legacyAmpersand()
-        val links = usableLinks(config.links).map { ServerLink.serverLink(serializer.deserialize(config.serverLinks.prefix + it.name), it.url) }
-        if (links.isNotEmpty()) player.setServerLinks(links)
+        if (!config.serverLinks.enabled) {
+            player.setServerLinks(emptyList())
+            return
+        }
+        val links = usableLinks(config.links).map { ServerLink.serverLink((config.serverLinks.prefix + it.name).toComponent(), it.url) }
+        player.setServerLinks(links)
     }
 
     @Subscribe

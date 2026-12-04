@@ -123,8 +123,11 @@ class VoteStaffValues(
                 try {
                     val snapshot = loadPlayer(name)
                     val now = clock()
-                    if (players.size > MAX_CACHED) {
+                    if (players.size >= MAX_CACHED) {
                         players.entries.removeIf { now - it.value.loadedAt > EVICT_MILLIS }
+                        if (players.size >= MAX_CACHED) {
+                            players.entries.minByOrNull { it.value.loadedAt }?.let { players.remove(it.key) }
+                        }
                     }
                     players[player] = CachedPlayer(snapshot, now)
                     if (cold) onLoaded()

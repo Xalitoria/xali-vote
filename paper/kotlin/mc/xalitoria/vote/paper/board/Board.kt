@@ -101,6 +101,18 @@ class Board(private val plugin: XaliVote) {
         }
     }
 
+    /** Loads just [name]'s all-time vote total into memory (used on join instead of refreshing all 9 leaderboards). */
+    suspend fun loadPlayer(name: String) {
+        try {
+            val total = dbQuery { VoteCountRepository.total(name) }
+            if (plugin.server.getPlayerExact(name) != null) {
+                totals[name.lowercase()] = total
+            }
+        } catch (e: Exception) {
+            plugin.logger.warning("Could not read the votes of $name: ${e.message}")
+        }
+    }
+
     /** Reads the places, the party and the players who are online again. */
     suspend fun refresh() {
         try {
@@ -112,12 +124,12 @@ class Board(private val plugin: XaliVote) {
                 Triple(
                     Period.entries.associateWith { Snapshot(clock.window(it, now), VoteCountRepository.top(size, clock.window(it, now))) },
                     PartyRepository.status(),
-                    names.associateWith { VoteCountRepository.total(it) },
+                    VoteCountRepository.totals(names),
                 )
             }
             tops.set(places)
             party = status
-            held.forEach { totals[it.key.lowercase()] = it.value }
+            held.forEach { totals[it.key] = it.value }
         } catch (e: Exception) {
             plugin.logger.warning("Could not read the votes: ${e.message}")
         }

@@ -9,4 +9,8 @@ object VoteCountTable : Table(DatabaseManager.tableName("vote_counts")) {
     val total = long("total").default(0)
 
     override val primaryKey = PrimaryKey(playerName)
+
+    init {
+        index(false, total)
+    }
 }

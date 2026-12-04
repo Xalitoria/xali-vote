@@ -26,7 +26,7 @@ object DatabaseManager {
     fun connect(dataFolder: File, config: DatabaseConfig) {
         tablePrefix = DatabaseConfig.checkPrefix(config.tablePrefix)
         dataSource = Databases.openPool("XaliVote-DB", dataFolder, config)
-        database = Databases.connect(dataSource)
+        database = Databases.connect(dataSource, Databases.Retry(attempts = 8, minDelayMillis = 5, maxDelayMillis = 60))
         Databases.migrate(database, VoteTable, VoteCountTable, VoteLogTable, PartyTable)
     }
 

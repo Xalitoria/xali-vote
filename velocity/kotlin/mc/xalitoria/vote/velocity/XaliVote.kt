@@ -100,6 +100,7 @@ class XaliVote(
         )
 
         configFile.load()
+        voteConfig.validate()
         rewardsConfigFile.load()
 
         try {
@@ -130,6 +131,7 @@ class XaliVote(
 
     /** Disables the plugin. */
     override fun close() {
+        server.commandManager.unregister("xalivotev")
         if (staffHooked) {
             try { StaffHook.unregister() } catch (_: Throwable) {}
             staffHooked = false
@@ -151,6 +153,7 @@ class XaliVote(
             ::defaultRewardsConfig,
         ).load()
         configFile.load()
+        voteConfig.validate()
         rewardsConfigFile.load()
         warnAboutVouchers()
         enableRelay()

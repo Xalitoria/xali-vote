@@ -1,6 +1,7 @@
 package com.xalitoria.vote.config
 
 import com.xalitoria.util.config.DatabaseConfig
+import com.xalitoria.util.kotlin.parseDuration
 import com.xalitoria.util.time.PeriodClock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -21,9 +22,14 @@ data class VoteConfig(
     val menu: Menu = Menu(),
     val proxy: Proxy = Proxy(),
 ) {
-    /** Fails with the key named when a setting is wrong: now only a time zone or a day of the week of the top. */
+    /** Fails with the key named when a setting is wrong. */
     fun validate() {
+        require(top.size in 1..100) { "top.size must be between 1 and 100" }
+        require(top.perPage >= 1) { "top.per-page must be at least 1" }
+        parseDuration("top.refresh", top.refresh)
         top.clock()
+        require(party.votes >= 1) { "party.votes must be at least 1" }
+        require(webhook.port in 1..65535) { "webhook.port must be between 1 and 65535" }
     }
 
     @Serializable
@@ -68,6 +74,9 @@ data class VoteConfig(
     data class Top(
         /** How many places are kept, for the command, the menu and the placeholders. */
         val size: Int = 10,
+        /** Lines per page of `/vote top` in chat. */
+        @SerialName("per-page")
+        val perPage: Int = 10,
         /** How often the places are read from the database again, for votes that other servers counted. */
         val refresh: String = "1m",
         /** The clock the calendar day, week, month and year of the top follow: a time zone such as Europe/Paris; empty is the server's. */

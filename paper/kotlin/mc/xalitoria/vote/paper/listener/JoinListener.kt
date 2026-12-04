@@ -15,8 +15,8 @@ class JoinListener(private val plugin: XaliVote) : Listener {
         val playerName = event.player.name
         plugin.scope.launch {
             plugin.flow.claim(playerName)
-            // After the claim, so that what the player knows is what the database holds.
-            plugin.board.refresh()
+            // After the claim, load only the joining player's total rather than refreshing all 9 leaderboards.
+            plugin.board.loadPlayer(playerName)
         }
     }
 

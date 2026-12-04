@@ -1,7 +1,10 @@
 package mc.xalitoria.vote.paper.proxy
 
+import com.xalitoria.util.bukkit.runTask
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.protocol.Protocol
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import mc.xalitoria.vote.paper.XaliVote
 import org.bukkit.entity.Player
 import org.bukkit.plugin.messaging.PluginMessageListener
@@ -59,12 +62,15 @@ class ProxyLink(private val plugin: XaliVote, private val secret: String) : Plug
         }
         when (received) {
             is Message.Settings -> {
-                try {
-                    file.writeBytes(Protocol.encode(received))
-                } catch (e: Exception) {
-                    plugin.logger.warning("Could not save proxy-settings.dat: ${e.message}")
+                val encoded = Protocol.encode(received)
+                plugin.scope.launch(Dispatchers.IO) {
+                    try {
+                        file.writeBytes(encoded)
+                    } catch (e: Exception) {
+                        plugin.logger.warning("Could not save proxy-settings.dat: ${e.message}")
+                    }
                 }
-                plugin.applyShared(received)
+                plugin.runTask { plugin.applyShared(received) }
             }
             is Message.Party -> plugin.flow.joinParty(received.number)
         }

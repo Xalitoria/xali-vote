@@ -96,6 +96,7 @@ until you add it yourself; to get a fresh file with everything in it, rename you
 | `party.commands` | none | Console commands run for every player who is online. |
 | `party.once` | none | Console commands run once. |
 | `top.size` | `10` | How many top voters are kept for the command, the menu and the placeholders. |
+| `top.per-page` | `10` | Lines per page of `/vote top` in chat. |
 | `top.refresh` | `1m` | How often they are read from the database again, which is how votes counted elsewhere show up. |
 | `top.time-zone` | *(empty)* | The clock the calendar periods of the top follow, a time zone such as `Europe/Paris`. Empty is the server's own. See [Periods](#periods). |
 | `top.week-starts-on` | `monday` | The first day of a calendar week: `monday` (ISO 8601, the week number calendars show), `sunday`... |
@@ -144,10 +145,15 @@ The defaults written on the first start hold these two entries without commands.
 
 ### messages.yml
 
-What `/vote` says, one key each (`links-header`, `link-line`, `top-line`, `party-progress`, ...), written with their defaults on
-the first start. Colors, hex and MiniMessage work. `{name}`, `{url}`, `{description}`, `{position}`, `{votes}`, `{progress}`,
-`{remaining}` and `{parties}` are filled in where the default text has them. A name or a player's name is shown as it is, never
-read as formatting.
+What `/vote` says, one key each (`links-header`, `link-line`, `links-footer`, `top-header`, `top-header-period`, `top-line`, `top-empty`, `top-yours`, `top-footer`, `votes`, `party-header`, `party-progress`, `party-footer`, ...), written with their defaults on
+the first start. Colors, hex and MiniMessage work, and any section left empty `""` is omitted. Every template in a view shares its context placeholders:
+
+- **Top voters (`top-*`)**: `{period}`, `{period_key}`, `{previous_page}`, `{current_page}`, `{next_page}`, `{last_page}`, `{per_page}`, `{elements}`, `{label}`, and `{command}` (for clickable page buttons such as `<click:run_command:'/{command} {next_page}'>>></click>` in `top-header`, `top-header-period`, or `top-footer`), plus `{position}`, `{name}`, `{player}`, and `{votes}` on `top-line` and `top-yours`.
+- **Stats (`votes`)**: `{name}`, `{player}`, `{votes}`, `{position}`, `{day}`, `{week}`, `{month}`, `{year}`, `{rolling_day}`..`{rolling_year}`, `{label}`, and `{command}`.
+- **Party (`party-*`)**: `{progress}`, `{votes}`, `{remaining}`, `{parties}`, `{label}`, and `{command}`.
+- **Links (`links-*`, `link-*`)**: `{count}`, `{name}`, `{url}`, `{description}`, `{label}`, and `{command}`.
+
+A name or a player's name is shown as it is, never read as formatting.
 
 ## Usage
 
@@ -160,8 +166,8 @@ read as formatting.
 | `/vote` | `xalivote.use` | Opens the vote menu, or lists the [links](#vote-links) in chat when there is no menu. |
 | `/vote links` | `xalivote.use` | The links in chat; click one to open it. |
 | `/vote menu` | `xalivote.use` | Opens the menu; lists the links and says so when there is none. |
-| `/vote top` | `xalivote.use` | Opens the menu of the top voters (of all time), or lists them in chat. |
-| `/vote top <period>` | `xalivote.use` | Lists the top voters of a [period](#periods) in chat: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year` or `all`. |
+| `/vote top [page]` | `xalivote.use` | Opens the menu of the top voters (of all time) when no page is given, or lists them paged in chat. |
+| `/vote top <period> [page]` | `xalivote.use` | Lists the top voters of a [period](#periods) paged in chat: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year` or `all`. |
 | `/vote party` | `xalivote.use` | How far the [party](#vote-party) is. |
 | `/vote stats [player]` | `xalivote.use` | A player's votes in all; your own without a name. |
 | `/vote admin menus reset [menu]` | `xalivote.admin` | Puts the shipped menu, or both, back, keeping your file as `<name>.conf.bak`. |
@@ -396,6 +402,7 @@ user $ ./gradlew :vote:test
 | `Sharing` (same file) | The signed messages: they survive the trip, and a wrong secret, a changed byte, an old time or a cut frame is turned away; too many links are cut; the forwarding secret is found in `paper-global.yml` and `velocity.toml`. |
 | `Vouchers` (same file) | `vouchers` become commands only when something can give them. |
 | `ShippedMenusTest` (`vote/paper`) | Shipped menu writing, reset backups, legacy menu detection, and resource validation. |
+| `MessagesTest` (`vote/paper`) | Shared placeholders, `{command}`/`{label}` clickable pagination in `top-header`/`top-footer`, `top-yours`, `party-*`, `links-*`, `stats`, blank-line omission, and `top.per-page`. |
 | `VoteWebhookTest` (`vote/paper`) | Webhook refuses to start with empty/blank secret, authenticates via JSON `secret`, `Authorization: Bearer`, or `X-Webhook-Secret`, fails closed if secret clears at runtime, validates required fields, and redacts secret in `toString()`. |
 | `StaffHookTest` (`vote/velocity`) | XaliStaff `vote-spy` channel declaration, live vote/party formatting, and non-blocking `{votes-*}` value cache. |
 

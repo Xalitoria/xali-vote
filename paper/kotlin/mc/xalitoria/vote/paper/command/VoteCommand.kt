@@ -1,6 +1,7 @@
 package mc.xalitoria.vote.paper.command
 
 import java.util.Locale
+import com.mojang.brigadier.arguments.IntegerArgumentType
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -8,6 +9,8 @@ import com.xalitoria.util.bukkit.runOwned
 import com.xalitoria.util.bukkit.runTask
 import com.xalitoria.util.bukkit.suggestMatching
 import com.xalitoria.util.bukkit.visiblePlayerNames
+import com.xalitoria.util.message.PageMeta
+import com.xalitoria.util.message.Pager
 import com.xalitoria.util.message.SafeFiller
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.info
@@ -21,6 +24,7 @@ import io.papermc.paper.command.brigadier.CommandSourceStack
 import io.papermc.paper.command.brigadier.Commands
 import kotlinx.coroutines.launch
 import mc.xalitoria.vote.paper.XaliVote
+import mc.xalitoria.vote.paper.data.MessageConfig
 import mc.xalitoria.vote.paper.external.ShippedMenus
 import net.kyori.adventure.text.event.ClickEvent
 import net.kyori.adventure.text.event.HoverEvent
@@ -44,13 +48,29 @@ class VoteCommand(private val plugin: XaliVote) {
         .then(Commands.literal("links").executes { run(it) { sender -> links(sender) } })
         .then(Commands.literal("menu").executes { run(it) { sender -> menu(sender) } })
         .then(Commands.literal("top")
-            .executes { run(it) { sender -> top(sender, null) } }
+            .executes { run(it) { sender -> top(sender, null, null) } }
+            .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                .executes { run(it) { sender -> top(sender, null, it.getArgument("page", Int::class.java)) } },
+            )
             .then(Commands.argument("period", StringArgumentType.word())
                 .suggests { _, builder ->
                     Period.entries.map { it.key }.filter { it.startsWith(builder.remaining, ignoreCase = true) }.forEach(builder::suggest)
                     builder.buildFuture()
                 }
-                .executes { run(it) { sender -> top(sender, Period.parse(it.getArgument("period", String::class.java)) ?: Period.ALL) } },
+                .executes { run(it) { sender ->
+                    val raw = it.getArgument("period", String::class.java)
+                    val parsed = Period.parse(raw)
+                    if (parsed == null) sender fail fill(msg.unknownPeriod, "period" to raw)
+                    else top(sender, parsed, 1)
+                } }
+                .then(Commands.argument("page", IntegerArgumentType.integer(1))
+                    .executes { run(it) { sender ->
+                        val raw = it.getArgument("period", String::class.java)
+                        val parsed = Period.parse(raw)
+                        if (parsed == null) sender fail fill(msg.unknownPeriod, "period" to raw)
+                        else top(sender, parsed, it.getArgument("page", Int::class.java))
+                    } },
+                ),
             ),
         )
         .then(Commands.literal("party").executes { run(it) { sender -> party(sender) } })
@@ -100,54 +120,103 @@ class VoteCommand(private val plugin: XaliVote) {
         }
     }
 
+    private fun sendLine(sender: CommandSender, text: String) {
+        if (text.isNotBlank()) sender send text
+    }
+
     private fun links(sender: CommandSender) {
         val links = plugin.links
         if (links.isEmpty()) return sender fail msg.noLinks
-        sender send msg.linksHeader
+        val command = "$label links"
+        sendLine(sender, msg.linksHeader(filler, links.size, label, command))
         for (link in links) {
-            val text = fillAdmin(msg.linkLine, "name" to link.name) + if (link.description.isBlank()) "" else fillAdmin(msg.linkDescription, "description" to link.description)
-            val hover = fillAdmin(msg.linkHover, "url" to link.url)
-            sender.sendMessage(
-                text.toComponent()
-                    .clickEvent(ClickEvent.openUrl(link.url))
-                    .hoverEvent(HoverEvent.showText(hover.toComponent())),
-            )
+            val base = if (msg.linkLine.isBlank()) "" else fillAdmin(msg.linkLine, "name" to link.name, "url" to link.url, "description" to link.description, "count" to links.size, "label" to label, "command" to command)
+            val desc = if (link.description.isBlank() || msg.linkDescription.isBlank()) "" else fillAdmin(msg.linkDescription, "name" to link.name, "url" to link.url, "description" to link.description, "count" to links.size, "label" to label, "command" to command)
+            val text = base + desc
+            if (text.isBlank()) continue
+            val hover = if (msg.linkHover.isBlank()) "" else fillAdmin(msg.linkHover, "name" to link.name, "url" to link.url, "description" to link.description, "count" to links.size, "label" to label, "command" to command)
+            val component = text.toComponent().clickEvent(ClickEvent.openUrl(link.url))
+            sender.sendMessage(if (hover.isBlank()) component else component.hoverEvent(HoverEvent.showText(hover.toComponent())))
         }
+        sendLine(sender, msg.linksFooter(filler, links.size, label, command))
     }
 
-    /** The menu for a player when no [period] is asked for and there is one (it is of all time), else the list in chat. */
-    private fun top(sender: CommandSender, period: Period?) {
+    /** The menu for a player when no [period] or [page] is asked for and there is one (it is of all time), else the list in chat. */
+    private fun top(sender: CommandSender, period: Period?, page: Int?) {
         val player = sender as? Player
-        if (period == null && player != null && plugin.menu?.openTop(player) == true) return
-        val places = plugin.board.top(period ?: Period.ALL)
-        if (places.isEmpty()) return sender info msg.topEmpty
-        sender send if (period == null) msg.topHeader else fillAdmin(msg.topHeaderPeriod, "period" to msg.period(period))
-        for (place in places) {
-            sender send fill(msg.topLine, "position" to place.position, "name" to place.name, "votes" to place.votes)
+        if (period == null && page == null && player != null && plugin.menu?.openTop(player) == true) return
+        val activePeriod = period ?: Period.ALL
+        val places = plugin.board.top(activePeriod)
+        val perPage = plugin.voteConfig.top.perPage.coerceAtLeast(1)
+        val pager = Pager(perPage = perPage, currentPage = page ?: 1, elements = places.toTypedArray())
+        pager.currentPage = (page ?: 1).coerceIn(1, pager.totalPages)
+        val context = MessageConfig.TopContext(
+            page = PageMeta.of(pager),
+            period = msg.period(activePeriod),
+            periodKey = activePeriod.key,
+            label = label,
+            command = "$label top ${activePeriod.key}",
+        )
+        sendLine(sender, msg.topHeader(filler, context, explicitPeriod = period != null))
+        if (places.isEmpty()) {
+            sendLine(sender, msg.topEmpty(filler, context))
+            sendLine(sender, msg.topFooter(filler, context))
+            return
         }
+        for (place in pager.getPage()) {
+            sendLine(sender, msg.topLine(filler, place.position, place.name, place.votes, context))
+        }
+        if (player != null) {
+            places.firstOrNull { it.name.equals(player.name, ignoreCase = true) }?.let { mine ->
+                sendLine(sender, msg.topYours(filler, mine.position, mine.name, mine.votes, context))
+            }
+        }
+        sendLine(sender, msg.topFooter(filler, context))
     }
 
     private fun party(sender: CommandSender) {
         val party = plugin.party
         if (!party.enabled) return sender info msg.partyOff
         val status = plugin.board.party
-        sender send msg.partyHeader
-        sender send fill(
-            msg.partyProgress,
-            "progress" to status.progress,
-            "votes" to party.votes,
-            "remaining" to (party.votes - status.progress).coerceAtLeast(0),
-            "parties" to status.parties,
+        val context = MessageConfig.PartyContext(
+            progress = status.progress,
+            votes = party.votes,
+            remaining = (party.votes - status.progress).coerceAtLeast(0),
+            parties = status.parties,
+            label = label,
+            command = "$label party",
         )
+        sendLine(sender, msg.partyHeader(filler, context))
+        sendLine(sender, msg.partyProgress(filler, context))
+        sendLine(sender, msg.partyFooter(filler, context))
     }
 
     private fun stats(sender: CommandSender, name: String?) {
         val target = name ?: (sender as? Player)?.name ?: return sender fail msg.notPlayer
         plugin.scope.launch {
             try {
-                val total = dbQuery { VoteCountRepository.total(target) }
-                if (total == 0L && name != null) sender fail fill(msg.unknownPlayer, "name" to name)
-                else sender send fill(msg.votes, "name" to target, "votes" to total)
+                val clock = plugin.voteConfig.top.clock()
+                val byPeriod = dbQuery { VoteCountRepository.votesIn(target, clock) }
+                val total = byPeriod[Period.ALL] ?: 0L
+                if (total == 0L && name != null) sender fail fill(msg.unknownPlayer, "name" to name, "player" to name, "label" to label)
+                else {
+                    val values = MessageConfig.StatsValues(
+                        name = target,
+                        votes = total,
+                        position = plugin.board.position(target),
+                        day = byPeriod[Period.DAY] ?: 0L,
+                        week = byPeriod[Period.WEEK] ?: 0L,
+                        month = byPeriod[Period.MONTH] ?: 0L,
+                        year = byPeriod[Period.YEAR] ?: 0L,
+                        rollingDay = byPeriod[Period.ROLLING_DAY] ?: 0L,
+                        rollingWeek = byPeriod[Period.ROLLING_WEEK] ?: 0L,
+                        rollingMonth = byPeriod[Period.ROLLING_MONTH] ?: 0L,
+                        rollingYear = byPeriod[Period.ROLLING_YEAR] ?: 0L,
+                        label = label,
+                        command = "$label stats $target",
+                    )
+                    sendLine(sender, msg.stats(filler, values))
+                }
             } catch (e: Exception) {
                 plugin.logger.warning("Could not read the votes of $target: ${e.message}")
                 sender fail msg.databaseFailed

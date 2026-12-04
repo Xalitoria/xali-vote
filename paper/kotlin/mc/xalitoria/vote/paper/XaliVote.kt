@@ -20,6 +20,7 @@ import com.xalitoria.vote.usableLinks
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -182,6 +183,7 @@ class XaliVote : JavaPlugin(), VoteHost {
         enableProxy()
         enableHooks()
         applySettings()
+        if (::board.isInitialized) scope.launch { board.refresh() }
     }
 
     /** The messages are written in kebab case, like the rest of the keys: `links-header`. */

@@ -11,8 +11,10 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greaterEq
+import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.longLiteral
+import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -20,6 +22,7 @@ import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import java.util.Locale
 
 object VoteCountRepository {
     /**
@@ -28,21 +31,25 @@ object VoteCountRepository {
      * not read and written back, so two votes at once (or from two servers) get two numbers. Call inside a transaction.
      */
     fun increment(playerName: String, at: Long = System.currentTimeMillis(), serviceName: String = ""): Long {
-        val raise = { VoteCountTable.update({ VoteCountTable.playerName eq playerName }) { it[total] = total + 1 } }
+        val lower = playerName.lowercase(Locale.ROOT)
+        val canonical = VoteCountTable.select(VoteCountTable.playerName)
+            .where { VoteCountTable.playerName.lowerCase() eq lower }
+            .firstOrNull()?.get(VoteCountTable.playerName) ?: playerName
+        val raise = { VoteCountTable.update({ VoteCountTable.playerName eq canonical }) { it[total] = total + 1 } }
         if (raise() == 0) {
             val inserted = VoteCountTable.insertIgnore {
-                it[VoteCountTable.playerName] = playerName
+                it[VoteCountTable.playerName] = canonical
                 it[total] = 1
             }
             // Another vote made the row in the meantime.
             if (inserted.insertedCount == 0) raise()
         }
         VoteLogTable.insert {
-            it[VoteLogTable.playerName] = playerName
+            it[VoteLogTable.playerName] = canonical
             it[VoteLogTable.serviceName] = serviceName.take(MAX_SERVICE)
             it[VoteLogTable.at] = at
         }
-        return VoteCountTable.selectAll().where { VoteCountTable.playerName eq playerName }.single()[VoteCountTable.total]
+        return VoteCountTable.selectAll().where { VoteCountTable.playerName eq canonical }.single()[VoteCountTable.total]
     }
 
     /** One place of the leaderboard. */
@@ -81,15 +88,37 @@ object VoteCountRepository {
                 .Else(longLiteral(0)).sum()
         }
         val earliest = windows.values.minOf { it.from }
+        val lower = playerName.lowercase(Locale.ROOT)
         val row = VoteLogTable.select(sums.values.toList())
-            .where { (VoteLogTable.playerName eq playerName) and (VoteLogTable.at greaterEq earliest) }
+            .where { (VoteLogTable.playerName.lowerCase() eq lower) and (VoteLogTable.at greaterEq earliest) }
             .single()
         return sums.mapValues { row[it.value] ?: 0L } + (Period.ALL to total(playerName))
     }
 
     /** How many votes [playerName] has made in all; 0 if none. Call inside a transaction. */
-    fun total(playerName: String): Long =
-        VoteCountTable.selectAll().where { VoteCountTable.playerName eq playerName }.singleOrNull()?.get(VoteCountTable.total) ?: 0L
+    fun total(playerName: String): Long {
+        val lower = playerName.lowercase(Locale.ROOT)
+        return VoteCountTable.select(VoteCountTable.total)
+            .where { VoteCountTable.playerName.lowerCase() eq lower }
+            .sumOf { it[VoteCountTable.total] }
+    }
+
+    /** Batched all-time totals for [playerNames] keyed by lowercased player name. Call inside a transaction. */
+    fun totals(playerNames: Collection<String>): Map<String, Long> {
+        val distinct = playerNames.map { it.lowercase(Locale.ROOT) }.distinct()
+        if (distinct.isEmpty()) return emptyMap()
+        val result = HashMap<String, Long>(distinct.size)
+        distinct.forEach { result[it] = 0L }
+        for (chunk in distinct.chunked(500)) {
+            VoteCountTable.select(VoteCountTable.playerName, VoteCountTable.total)
+                .where { VoteCountTable.playerName.lowerCase() inList chunk }
+                .forEach { row ->
+                    val key = row[VoteCountTable.playerName].lowercase(Locale.ROOT)
+                    result[key] = (result[key] ?: 0L) + row[VoteCountTable.total]
+                }
+        }
+        return result
+    }
 
     /** The length of the service column. */
     private const val MAX_SERVICE = 64
