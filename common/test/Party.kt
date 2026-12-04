@@ -205,6 +205,19 @@ class Flow {
     }
 
     @Test
+    fun `a name no player can have is not counted and runs nothing`() = runBlocking<Unit> {
+        val rewards = mapOf("a" to RewardEntry(commands = ["give {player} stone"]))
+        val host = Host(VoteConfig.Party(), rewards)
+        val flow = VoteFlow(host)
+        for (name in listOf("@a", "Steve diamond 64", "<click:run_command:/op me>x", "a".repeat(33), "")) {
+            host.online += name
+            assertEquals(0L, flow.process(name, "site", ""), name)
+        }
+        assertTrue(host.ran.isEmpty() && host.totals.isEmpty())
+        assertEquals(1L, flow.process(".Bedrock_Steve", "site", ""))
+    }
+
+    @Test
     fun `no party is counted while it is off`() = runBlocking<Unit> {
         val host = Host(VoteConfig.Party(enabled = false, votes = 1, commands = ["x"]))
         repeat(3) { VoteFlow(host).process("Alice", "site", "") }

@@ -45,6 +45,11 @@ class VoteFlow(private val host: VoteHost) {
      * toward the party. Returns the player's number of votes.
      */
     suspend fun process(playerName: String, serviceName: String, address: String): Long {
+        // The name is what someone typed on a vote site, and it goes into console commands, messages and placeholders.
+        if (!PLAYER_NAME.matches(playerName)) {
+            host.info("Ignored a vote from $serviceName for a name no player can have")
+            return 0
+        }
         val party = host.party
         val [number, counted] = dbQuery {
             val number = VoteCountRepository.increment(playerName, serviceName = serviceName)
@@ -97,4 +102,9 @@ class VoteFlow(private val host: VoteHost) {
     private fun resolve(number: Long): List<String> = resolveCommands(number, host.rewards, host::voucherCommand)
 
     private fun dispatch(playerName: String, command: String) = host.console(command.withPlayer(playerName))
+
+    private companion object {
+        /** A name of Java or Bedrock: the latter has a prefix, which is one of `.`, `*`, `+`, `-`, `~` or `!` by what a proxy is set to. */
+        val PLAYER_NAME = Regex("[A-Za-z0-9_.*+~!-]{1,32}")
+    }
 }

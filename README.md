@@ -353,6 +353,9 @@ services that cannot reach NuVotifier:
 { "username": "Steve", "serviceName": "example.com", "address": "203.0.113.5", "secret": "..." }
 ```
 
+`username` must be a name a player can have: up to 32 letters, digits, `_`, and a Bedrock prefix (`.`, `*`, `+`, `-`, `~`, `!`). A vote
+for anything else, from the webhook or NuVotifier, is not counted and the console says so.
+
 `address` is optional. The secret must be sent either in the JSON `secret` field, in an `Authorization: Bearer <secret>`
 header, or in an `X-Webhook-Secret` header. If `webhook.secret` is empty or blank, the webhook refuses to start (and rejects
 any request). A missing or wrong secret gets 401, a body that does not parse or has a blank `username`/`serviceName` gets
