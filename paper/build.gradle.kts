@@ -15,7 +15,7 @@ dependencies {
     api(libs.kaml)
     api(libs.bundles.exposed)
     api(libs.xalicraft.database)
-    api(libs.xalicraft.util)
+    api(libs.xalicraft.util.paper)
     api(libs.xalicraft.link)
     api(libs.ktor.server.core)
     api(libs.ktor.server.cio)

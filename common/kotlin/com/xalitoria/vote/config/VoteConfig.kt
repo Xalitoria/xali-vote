@@ -31,7 +31,10 @@ data class VoteConfig(
         val enabled: Boolean = false,
         val port: Int = 8192,
         val secret: String = "",
-    )
+    ) {
+        override fun toString(): String =
+            "Webhook(enabled=$enabled, port=$port, secret=${if (secret.isBlank()) "<empty>" else "<redacted>"})"
+    }
 
     /** A place where a player can vote. [url] must be an http or https address. */
     @Serializable

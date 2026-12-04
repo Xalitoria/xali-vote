@@ -12,7 +12,7 @@ dependencies {
     compileOnly(libs.bundles.exposed)
     compileOnly(libs.hikaricp)
     compileOnly(libs.xalicraft.database)
-    compileOnly(libs.xalicraft.util)
+    compileOnly(libs.xalicraft.util.common)
     compileOnly(libs.xalicraft.link)
 
     testImplementation(libs.kotlinx.coroutines)
@@ -21,7 +21,7 @@ dependencies {
     testImplementation(libs.bundles.exposed)
     testImplementation(libs.xalicraft.database)
     testImplementation(libs.hikaricp)
-    testImplementation(libs.xalicraft.util)
+    testImplementation(libs.xalicraft.util.common)
     testImplementation(libs.xalicraft.link)
 }
 

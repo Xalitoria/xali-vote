@@ -69,7 +69,9 @@ class XaliVote : JavaPlugin(), VoteHost {
 
     private val redeem = RedeemHook(this)
     private val serverLinkSync = ServerLinkSync(this)
+    private val voteListener = VoteListener(this)
     private var webhook: VoteWebhook? = null
+    private var webhookPort: Int? = null
     private var expansion: VoteExpansion? = null
     private var debugging = false
 
@@ -135,23 +137,10 @@ class XaliVote : JavaPlugin(), VoteHost {
         board = Board(this)
         board.start()
 
-        val voteListener = VoteListener(this)
         server.pluginManager.registerEvents(voteListener, this)
         server.pluginManager.registerEvents(JoinListener(this), this)
 
-        if (voteConfig.webhook.enabled) {
-            try {
-                webhook = VoteWebhook(this, voteListener).also { it.start(voteConfig.webhook.port) }
-                logger.info("Webhook listening on port ${voteConfig.webhook.port}")
-                if (voteConfig.webhook.secret.isEmpty()) {
-                    logger.warning("webhook.secret is empty, so anyone who can reach the port can queue votes")
-                }
-            } catch (e: Exception) {
-                // NuVotifier's own default port is the same as this one's, which is the usual reason.
-                logger.severe("The webhook could not listen on port ${voteConfig.webhook.port} (${e.message}), so it is off; set webhook.port to a free one")
-            }
-        }
-
+        enableWebhook()
         enableProxy()
         enableHooks()
         applySettings()
@@ -166,6 +155,8 @@ class XaliVote : JavaPlugin(), VoteHost {
 
     override fun onDisable() {
         webhook?.stop()
+        webhook = null
+        webhookPort = null
         proxyLink?.stop()
         expansion?.unregister()
         if (::scope.isInitialized) scope.cancel("XaliVote disabling")
@@ -187,6 +178,7 @@ class XaliVote : JavaPlugin(), VoteHost {
         ).load()
         messagesFile(dataFolder.toPath().resolve("messages.yml")).load()
         loadFiles()
+        enableWebhook()
         enableProxy()
         enableHooks()
         applySettings()
@@ -219,6 +211,44 @@ class XaliVote : JavaPlugin(), VoteHost {
         val source = shared?.links ?: voteConfig.links
         links = usableLinks(source) { logger.warning("Link '${it.name}' has no name or no http(s) address (${it.url}), so it is left out") }
         serverLinkSync.apply(links, shared?.serverLinks ?: voteConfig.serverLinks)
+    }
+
+    /** Starts, restarts, or stops the HTTP webhook based on `webhook.enabled`, `webhook.port`, and a non-blank `webhook.secret`. */
+    private fun enableWebhook() {
+        val settings = voteConfig.webhook
+        if (!settings.enabled) {
+            if (webhook != null) {
+                webhook?.stop()
+                webhook = null
+                webhookPort = null
+                logger.info("webhook.enabled is off: webhook stopped")
+            }
+            return
+        }
+        if (settings.secret.isBlank()) {
+            if (webhook != null) {
+                webhook?.stop()
+                webhook = null
+                webhookPort = null
+            }
+            logger.severe("webhook.enabled is on, but webhook.secret is empty: refusing to start the webhook; set webhook.secret and reload")
+            return
+        }
+        if (webhook != null && webhookPort == settings.port) return
+        webhook?.stop()
+        webhook = null
+        webhookPort = null
+        try {
+            val server = VoteWebhook(this, voteListener)
+            if (server.start(settings.port)) {
+                webhook = server
+                webhookPort = settings.port
+                logger.info("Webhook listening on port ${settings.port}")
+            }
+        } catch (e: Exception) {
+            // NuVotifier's own default port is the same as this one's, which is the usual reason.
+            logger.severe("The webhook could not listen on port ${settings.port} (${e.message}), so it is off; set webhook.port to a free one")
+        }
     }
 
     /** Starts or stops the link to the proxy plugin by what `proxy.enabled` says and whether Velocity forwarding is set up. */

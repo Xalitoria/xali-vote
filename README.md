@@ -87,7 +87,7 @@ until you add it yourself; to get a fresh file with everything in it, rename you
 | `database.mysql` | | `host`, `port`, `database`, `username`, `password`, `use-ssl` and `pool-size`. |
 | `webhook.enabled` | `false` | Accept votes over HTTP as well, see [Webhook](#webhook). |
 | `webhook.port` | `8192` | The port the webhook listens on, on all interfaces. NuVotifier listens on 8192 too unless it was told otherwise, so choose another one; if the port is taken the webhook is switched off and the log says so. |
-| `webhook.secret` | empty | Shared secret the sender must give. Empty accepts anything, and the plugin says so in its log when it starts. |
+| `webhook.secret` | empty | Shared secret the sender must give. Required when `webhook.enabled` is true: if it is empty or blank, the webhook refuses to start. |
 | `links` | none | The places to vote, a list of `name`, `url` and an optional `description`, see [Vote links](#vote-links). |
 | `server-links.enabled` | `false` | Also put the links in the game's Server Links screen. |
 | `server-links.prefix` | `Vote: ` | Put in front of each name there. |
@@ -346,23 +346,26 @@ Types are only ever added to the end.
 
 ### Webhook
 
-With `webhook.enabled`, the Paper plugin listens for `POST /vote` with a JSON body, for services that cannot reach
-NuVotifier:
+With `webhook.enabled` and a non-blank `webhook.secret`, the Paper plugin listens for `POST /vote` with a JSON body, for
+services that cannot reach NuVotifier:
 
 ```json
 { "username": "Steve", "serviceName": "example.com", "address": "203.0.113.5", "secret": "..." }
 ```
 
-`address` and `secret` are optional. A body that does not parse gets 400, a wrong `secret` gets 401 and an accepted vote
-gets 200.
+`address` is optional. The secret must be sent either in the JSON `secret` field, in an `Authorization: Bearer <secret>`
+header, or in an `X-Webhook-Secret` header. If `webhook.secret` is empty or blank, the webhook refuses to start (and rejects
+any request). A missing or wrong secret gets 401, a body that does not parse or has a blank `username`/`serviceName` gets
+400, and an accepted vote gets 200.
 
 ```console
 user $ curl -i -X POST http://127.0.0.1:8192/vote -H 'Content-Type: application/json' \
-          -d '{"username":"Steve","serviceName":"example.com","secret":"..."}'
+          -H 'Authorization: Bearer ...' \
+          -d '{"username":"Steve","serviceName":"example.com"}'
 ```
 
 > [!WARNING]
-> The webhook listens on all interfaces. Set `webhook.secret`, and firewall the port so that only the sender can reach it.
+> The webhook listens on all interfaces. Choose a strong `webhook.secret`, and firewall the port so that only the sender can reach it.
 
 ## Development
 
@@ -377,7 +380,7 @@ platform's `XaliVote` implements, so the rules in `VoteFlow` run without a serve
 `api(...)`, so each gets a loader and nothing but `common` is shaded.
 
 ```console
-user $ ./gradlew :vote:common:test :vote:velocity:test
+user $ ./gradlew :vote:test
 ```
 
 | Test | Covers |
@@ -389,6 +392,8 @@ user $ ./gradlew :vote:common:test :vote:velocity:test
 | `Links` (`Sharing.kt`) | Which addresses a link may have, and that a bad link is left out and reported. |
 | `Sharing` (same file) | The signed messages: they survive the trip, and a wrong secret, a changed byte, an old time or a cut frame is turned away; too many links are cut; the forwarding secret is found in `paper-global.yml` and `velocity.toml`. |
 | `Vouchers` (same file) | `vouchers` become commands only when something can give them. |
+| `ShippedMenusTest` (`vote/paper`) | Shipped menu writing, reset backups, legacy menu detection, and resource validation. |
+| `VoteWebhookTest` (`vote/paper`) | Webhook refuses to start with empty/blank secret, authenticates via JSON `secret`, `Authorization: Bearer`, or `X-Webhook-Secret`, fails closed if secret clears at runtime, validates required fields, and redacts secret in `toString()`. |
 | `StaffHookTest` (`vote/velocity`) | XaliStaff `vote-spy` channel declaration, live vote/party formatting, and non-blocking `{votes-*}` value cache. |
 
 The reward rules are a pure function, so a new rule is cheap to cover with a test before the plugins are touched.

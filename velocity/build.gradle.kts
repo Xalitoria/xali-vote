@@ -16,7 +16,7 @@ dependencies {
     api(libs.kaml)
     api(libs.bundles.exposed)
     api(libs.xalicraft.database)
-    api(libs.xalicraft.util)
+    api(libs.xalicraft.util.velocity)
     api(libs.xalicraft.link)
 
     compileOnly(libs.velocity.api)
