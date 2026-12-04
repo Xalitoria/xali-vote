@@ -1,5 +1,6 @@
 package mc.xalitoria.vote.paper.command
 
+import java.util.Locale
 import com.mojang.brigadier.arguments.StringArgumentType
 import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import com.mojang.brigadier.context.CommandContext
@@ -7,13 +8,12 @@ import com.xalitoria.util.bukkit.runOwned
 import com.xalitoria.util.bukkit.runTask
 import com.xalitoria.util.bukkit.suggestMatching
 import com.xalitoria.util.bukkit.visiblePlayerNames
-import com.xalitoria.util.message.LocalizedPlaceholders
+import com.xalitoria.util.message.SafeFiller
 import com.xalitoria.util.message.fail
 import com.xalitoria.util.message.info
 import com.xalitoria.util.message.pass
 import com.xalitoria.util.message.send
 import com.xalitoria.util.message.toComponent
-import com.xalitoria.util.message.verbatim
 import com.xalitoria.util.time.Period
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.VoteCountRepository
@@ -105,8 +105,8 @@ class VoteCommand(private val plugin: XaliVote) {
         if (links.isEmpty()) return sender fail msg.noLinks
         sender send msg.linksHeader
         for (link in links) {
-            val text = fill(msg.linkLine, "name" to link.name) + if (link.description.isBlank()) "" else fill(msg.linkDescription, "description" to link.description)
-            val hover = fill(msg.linkHover, "url" to link.url)
+            val text = fillAdmin(msg.linkLine, "name" to link.name) + if (link.description.isBlank()) "" else fillAdmin(msg.linkDescription, "description" to link.description)
+            val hover = fillAdmin(msg.linkHover, "url" to link.url)
             sender.sendMessage(
                 text.toComponent()
                     .clickEvent(ClickEvent.openUrl(link.url))
@@ -121,9 +121,9 @@ class VoteCommand(private val plugin: XaliVote) {
         if (period == null && player != null && plugin.menu?.openTop(player) == true) return
         val places = plugin.board.top(period ?: Period.ALL)
         if (places.isEmpty()) return sender info msg.topEmpty
-        sender send if (period == null) msg.topHeader else fill(msg.topHeaderPeriod, "period" to msg.period(period))
+        sender send if (period == null) msg.topHeader else fillAdmin(msg.topHeaderPeriod, "period" to msg.period(period))
         for (place in places) {
-            sender send fill(msg.topLine, "position" to place.position, "name" to place.name.verbatim(), "votes" to place.votes)
+            sender send fill(msg.topLine, "position" to place.position, "name" to place.name, "votes" to place.votes)
         }
     }
 
@@ -146,8 +146,8 @@ class VoteCommand(private val plugin: XaliVote) {
         plugin.scope.launch {
             try {
                 val total = dbQuery { VoteCountRepository.total(target) }
-                if (total == 0L && name != null) sender fail fill(msg.unknownPlayer, "name" to name.verbatim())
-                else sender send fill(msg.votes, "name" to target.verbatim(), "votes" to total)
+                if (total == 0L && name != null) sender fail fill(msg.unknownPlayer, "name" to name)
+                else sender send fill(msg.votes, "name" to target, "votes" to total)
             } catch (e: Exception) {
                 plugin.logger.warning("Could not read the votes of $target: ${e.message}")
                 sender fail msg.databaseFailed
@@ -160,7 +160,7 @@ class VoteCommand(private val plugin: XaliVote) {
         val hook = plugin.menu ?: return run { sender fail msg.menusUnavailable }
         val menu = name?.let { ShippedMenus.current(it.lowercase()) }
         if (menu != null && menu !in ShippedMenus.NAMES) {
-            sender fail fill(msg.menusUnknown, "name" to name.verbatim(), "menus" to ShippedMenus.NAMES.joinToString())
+            sender fail fill(msg.menusUnknown, "name" to name, "menus" to ShippedMenus.NAMES.joinToString())
             return
         }
         val written = hook.resetMenus(menu)
@@ -185,12 +185,21 @@ class VoteCommand(private val plugin: XaliVote) {
                 "proxy" to if (plugin.proxyActive) "linked" else "not linked",
             )
         } catch (e: Exception) {
-            sender fail fill(msg.reloadFailed, "error" to e.message.orEmpty().verbatim())
+            sender fail fill(msg.reloadFailed, "error" to e.message.orEmpty())
         }
     }
 
-    /** [template] with the values filled in: numbers are written grouped, and a template can pick a plural (`{votes|plural:vote,votes}`). */
-    private fun fill(template: String, vararg values: Pair<String, Any?>) = LocalizedPlaceholders().with(*values).fill(template)
+    /**
+     * [template] with the values filled in, text made harmless: numbers are written grouped, and a template can pick a plural
+     * (`{votes|plural:vote,votes}`).
+     */
+    private fun fill(template: String, vararg values: Pair<String, Any?>) = filler.fill(template, *values)
+
+    /** [fill] for values the administrator wrote (a link, a period's name), which keep their formatting. */
+    private fun fillAdmin(template: String, vararg values: Pair<String, Any?>) =
+        filler.fillExcept(template, values.mapTo(HashSet()) { it.first }, *values)
+
+    private val filler = SafeFiller(Locale.ROOT)
 
     companion object {
         const val USE = "xalivote.use"

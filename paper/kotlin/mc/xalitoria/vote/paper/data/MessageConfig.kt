@@ -40,7 +40,7 @@ data class MessageConfig(
     val notPlayer: String = "You must be a player to use this command.",
     val unknownPlayer: String = "{name} has never voted.",
     val databaseFailed: String = "Could not read the votes; see the console.",
-    val reloaded: String = "Configuration reloaded: {links} link(s), party {party}, proxy {proxy}.",
+    val reloaded: String = "Configuration reloaded: {links|number} {links|plural:link,links}, party {party}, proxy {proxy}.",
     val reloadFailed: String = "The configuration was not reloaded: {error}",
 ) {
     /** How the top of [period] is named in its heading. */
