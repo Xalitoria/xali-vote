@@ -29,6 +29,17 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
     /** When each server was last sent the settings, so that a player who switches back and forth does not send them over and over. */
     private val sent = ConcurrentHashMap<String, Long>()
 
+    /** Party numbers already relayed across servers, preventing replayed frames from double-rewarding. */
+    private val relayedParties = object : LinkedHashMap<Long, Boolean>(MAX_RELAYED_PARTIES + 1, 0.75f, false) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Boolean>): Boolean = size > MAX_RELAYED_PARTIES
+    }
+
+    private fun markPartyRelayed(number: Long): Boolean = synchronized(relayedParties) {
+        if (relayedParties.containsKey(number)) return false
+        relayedParties[number] = true
+        true
+    }
+
     fun start() {
         plugin.server.channelRegistrar.register(channel)
         plugin.server.eventManager.register(plugin.loader, this)
@@ -63,6 +74,7 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
 
     /** Tells every server that party number [number] started. */
     fun partyStarted(number: Long) {
+        if (!markPartyRelayed(number)) return
         val frame = try {
             Protocol.seal(secret, Message.Party(number))
         } catch (e: IllegalArgumentException) {
@@ -106,7 +118,8 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
         // A message from a player is a client trying to forge one.
         val source = event.source as? ServerConnection ?: return
         val data = event.data
-        if (!Protocol.isFrame(data)) return
+        val message = Protocol.open(secret, data) ?: return
+        if (message is Message.Party && !markPartyRelayed(message.number)) return
         val origin = source.serverInfo.name
         for (target in plugin.server.allServers) {
             if (target.serverInfo.name == origin || target.playersConnected.isEmpty()) continue
@@ -116,5 +129,6 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
 
     private companion object {
         const val DEBOUNCE_MILLIS = 5_000L
+        const val MAX_RELAYED_PARTIES = 128
     }
 }

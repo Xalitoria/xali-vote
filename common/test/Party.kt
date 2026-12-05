@@ -193,15 +193,29 @@ class Flow {
     }
 
     @Test
-    fun `a party that another server started runs the commands only`() = runBlocking<Unit> {
+    fun `a party that another server started runs the commands only and deduplicates replays`() = runBlocking<Unit> {
         val party = VoteConfig.Party(enabled = true, votes = 2, commands = ["gift {player}"], once = ["say once"])
         val host = Host(party).also { it.players = ["Alice"] }
-        VoteFlow(host).joinParty(4)
+        val flow = VoteFlow(host)
+        flow.joinParty(4)
+        flow.joinParty(4)
         assertEquals(["gift Alice"], host.ran)
         host.party = party.copy(enabled = false)
         host.ran.clear()
-        VoteFlow(host).joinParty(5)
+        flow.joinParty(5)
         assertTrue(host.ran.isEmpty())
+    }
+
+    @Test
+    fun `a node with no rewards configured does not steal offline pending votes`() = runBlocking<Unit> {
+        val proxyHost = Host(VoteConfig.Party(), rewards = emptyMap())
+        val gameHost = Host(VoteConfig.Party(), rewards = mapOf("a" to RewardEntry(commands = ["give {player} diamond"])))
+        VoteFlow(gameHost).process("Bob", "site", "")
+        // Velocity or lobby joining first with empty rewards leaves the pending vote intact for the gameplay server.
+        VoteFlow(proxyHost).claim("Bob")
+        assertTrue(proxyHost.ran.isEmpty())
+        VoteFlow(gameHost).claim("Bob")
+        assertEquals(["give Bob diamond"], gameHost.ran)
     }
 
     @Test
@@ -209,7 +223,7 @@ class Flow {
         val rewards = mapOf("a" to RewardEntry(commands = ["give {player} stone"]))
         val host = Host(VoteConfig.Party(), rewards)
         val flow = VoteFlow(host)
-        for (name in listOf("@a", "Steve diamond 64", "<click:run_command:/op me>x", "a".repeat(33), "")) {
+        for (name in listOf("@a", "*", "**", "-s", "--all", "Steve diamond 64", "<click:run_command:/op me>x", "a".repeat(33), "")) {
             host.online += name
             assertEquals(0L, flow.process(name, "site", ""), name)
         }
