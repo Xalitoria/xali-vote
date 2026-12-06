@@ -1,20 +1,22 @@
 package mc.xalitoria.vote.paper.http
 
 import io.ktor.http.*
-import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
 import io.ktor.server.cio.*
 import io.ktor.server.engine.*
-import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import io.ktor.utils.io.*
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import mc.xalitoria.vote.paper.XaliVote
 import mc.xalitoria.vote.paper.listener.VoteListener
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 
+/** Embedded Ktor CIO HTTP server accepting authenticated `POST /vote` payloads when Votifier is not used. */
 class VoteWebhook(
     private val expectedSecret: () -> String,
     private val onVote: (username: String, serviceName: String, address: String) -> Unit,
@@ -26,6 +28,7 @@ class VoteWebhook(
         },
     )
 
+    /** JSON request body posted to `/vote`. */
     @Serializable
     data class Payload(
         val username: String,
@@ -40,12 +43,17 @@ class VoteWebhook(
     fun start(port: Int, host: String = "0.0.0.0"): Boolean {
         if (expectedSecret().isBlank()) return false
         server = embeddedServer(CIO, port = port, host = host) {
-            install(ContentNegotiation) { json() }
             routing {
                 post("/vote") {
                     val expected = expectedSecret()
                     if (expected.isBlank()) {
                         call.respond(HttpStatusCode.Unauthorized, "Webhook secret is not configured")
+                        return@post
+                    }
+
+                    val contentLength = call.request.headers[HttpHeaders.ContentLength]?.trim()?.toLongOrNull()
+                    if (contentLength != null && contentLength > MAX_BODY_BYTES) {
+                        call.respond(HttpStatusCode.PayloadTooLarge, "Payload too large")
                         return@post
                     }
 
@@ -70,7 +78,13 @@ class VoteWebhook(
                         authenticatedByHeader = true
                     }
 
-                    val payload = runCatching { call.receive<Payload>() }.getOrElse {
+                    val rawBytes = readBounded(call.receiveChannel(), MAX_BODY_BYTES)
+                    if (rawBytes == null) {
+                        call.respond(HttpStatusCode.PayloadTooLarge, "Payload too large")
+                        return@post
+                    }
+
+                    val payload = runCatching { JSON.decodeFromString(Payload.serializer(), rawBytes.decodeToString()) }.getOrElse {
                         call.respond(HttpStatusCode.BadRequest, "Invalid payload")
                         return@post
                     }
@@ -80,17 +94,35 @@ class VoteWebhook(
                         return@post
                     }
 
-                    if (payload.username.isBlank() || payload.serviceName.isBlank()) {
-                        call.respond(HttpStatusCode.BadRequest, "Missing username or serviceName")
+                    val username = payload.username.trim()
+                    val serviceName = payload.serviceName.trim()
+                    val address = payload.address.trim()
+                    if (username.isBlank() || serviceName.isBlank() || username.length > 32 || serviceName.length > 64 || address.length > 128) {
+                        call.respond(HttpStatusCode.BadRequest, "Invalid username, serviceName, or address")
                         return@post
                     }
 
-                    onVote(payload.username, payload.serviceName, payload.address)
+                    onVote(username, serviceName, address)
                     call.respond(HttpStatusCode.OK, "Vote queued")
                 }
             }
         }.start(wait = false)
         return true
+    }
+
+    private suspend fun readBounded(channel: ByteReadChannel, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        var total = 0
+        while (!channel.isClosedForRead) {
+            val read = channel.readAvailable(buf, 0, buf.size)
+            if (read < 0) break
+            if (read == 0) continue
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
     }
 
     /** The port the server actually bound to, or null when not running. */
@@ -110,5 +142,7 @@ class VoteWebhook(
 
     companion object {
         const val SECRET_HEADER = "X-Webhook-Secret"
+        private const val MAX_BODY_BYTES = 16 * 1024
+        private val JSON = Json { ignoreUnknownKeys = true }
     }
 }

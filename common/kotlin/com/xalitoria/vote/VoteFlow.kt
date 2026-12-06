@@ -63,24 +63,34 @@ class VoteFlow(private val host: VoteHost) {
             host.info("Ignored a vote from $serviceName for a name no player can have")
             return 0
         }
-        val party = host.party
-        val [number, counted] = dbQuery {
-            val number = VoteCountRepository.increment(playerName, serviceName = serviceName)
-            number to (if (party.enabled) PartyRepository.record(party.votes) else null)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            val party = host.party
+            // Rewardless nodes (e.g., Velocity proxy or lobby) must always queue the vote so a gameplay server can dispense it.
+            val onlineBefore = hasRewards() && host.isOnline(playerName)
+            val [number, counted, queued] = dbQuery {
+                val number = VoteCountRepository.increment(playerName, serviceName = serviceName)
+                val partyResult = if (party.enabled) PartyRepository.record(party.votes) else null
+                if (!onlineBefore) {
+                    VoteRepository.save(playerName, serviceName, address, number)
+                }
+                Triple(number, partyResult, !onlineBefore)
+            }
+            host.counted(playerName, number)
+            host.voted(playerName, serviceName, number)
+            if (!queued) {
+                if (host.isOnline(playerName)) {
+                    resolve(number).forEach { dispatch(playerName, it) }
+                } else {
+                    dbQuery { VoteRepository.save(playerName, serviceName, address, number) }
+                }
+            }
+            host.info("Vote #$number: $playerName from $serviceName")
+            if (counted != null && counted.started > 0) {
+                // The numbers of the parties this vote set off, which end with the last.
+                for (index in 0 until counted.started) startParty(counted.lastNumber - counted.started + 1 + index, party)
+            }
+            number
         }
-        host.counted(playerName, number)
-        host.voted(playerName, serviceName, number)
-        if (host.isOnline(playerName)) {
-            resolve(number).forEach { dispatch(playerName, it) }
-        } else {
-            dbQuery { VoteRepository.save(playerName, serviceName, address, number) }
-        }
-        host.info("Vote #$number: $playerName from $serviceName")
-        if (counted != null && counted.started > 0) {
-            // The numbers of the parties this vote set off, which end with the last.
-            for (index in 0 until counted.started) startParty(counted.lastNumber - counted.started + 1 + index, party)
-        }
-        return number
     }
 
     /**
@@ -88,11 +98,15 @@ class VoteFlow(private val host: VoteHost) {
      * Nodes with no rewards configured (such as a Velocity proxy or non-rewarding lobby) leave pending rows untouched.
      */
     suspend fun claim(playerName: String) {
-        if (!hasRewards()) return
-        val numbers = dbQuery { VoteRepository.claimAll(playerName) }
-        if (numbers.isEmpty()) return
-        host.info("Dispensing rewards for ${numbers.size} pending vote(s) to $playerName")
-        numbers.flatMap(::resolve).forEach { dispatch(playerName, it) }
+        if (!PLAYER_NAME.matches(playerName)) return
+        if (!hasRewards() || !host.isOnline(playerName)) return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            if (!host.isOnline(playerName)) return@withContext
+            val numbers = dbQuery { VoteRepository.claimAll(playerName) }
+            if (numbers.isEmpty()) return@withContext
+            host.info("Dispensing rewards for ${numbers.size} pending vote(s) to $playerName")
+            numbers.flatMap(::resolve).forEach { dispatch(playerName, it) }
+        }
     }
 
     /** Runs the commands of party number [number] for the players here: what a server does when another one started it. */
@@ -111,7 +125,10 @@ class VoteFlow(private val host: VoteHost) {
     }
 
     private fun runCommands(number: Long, party: VoteConfig.Party) {
-        for (player in host.partyPlayers()) party.commands.forEach { host.console(fill(it, number, party).withPlayer(player)) }
+        for (player in host.partyPlayers()) {
+            if (!PLAYER_NAME.matches(player)) continue
+            party.commands.forEach { host.console(fill(it, number, party).withPlayer(player)) }
+        }
     }
 
     private fun fill(command: String, number: Long, party: VoteConfig.Party) =

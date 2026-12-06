@@ -30,22 +30,24 @@ class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
 
     override fun onRequest(player: OfflinePlayer?, params: String): String? {
         val key = params.lowercase()
-        val parts = key.split('_')
+        val sep = key.indexOf('_')
+        val head = if (sep < 0) key else key.substring(0, sep)
+        val tail = if (sep < 0) null else key.substring(sep + 1)
         val party = plugin.party
         val board = plugin.board
-        return when (parts[0]) {
+        return when (head) {
             // Empty while a player who is not online is being read; 0 when there is no player, or none that has a name.
             "votes" -> {
-                val period = if (parts.size == 1) Period.ALL else Period.parse(key.removePrefix("votes_")) ?: return null
+                val period = if (tail == null) Period.ALL else Period.parse(tail) ?: return null
                 player?.name?.let { board.votes(it, period)?.toString().orEmpty() } ?: "0"
             }
             "position" -> {
-                val period = if (parts.size == 1) Period.ALL else Period.parse(key.removePrefix("position_")) ?: return null
+                val period = if (tail == null) Period.ALL else Period.parse(tail) ?: return null
                 player?.name?.let { board.position(it, period).takeIf { place -> place > 0 }?.toString() }.orEmpty()
             }
             "links" -> plugin.links.size.toString()
             "parties" -> board.party.parties.toString()
-            "party" -> when (parts.getOrNull(1)) {
+            "party" -> when (tail) {
                 "progress" -> board.party.progress.toString()
                 "needed" -> party.votes.toString()
                 "remaining" -> (party.votes - board.party.progress).coerceAtLeast(0).toString()
@@ -53,11 +55,16 @@ class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
                 else -> null
             }
             "top" -> {
+                if (tail == null) return null
                 // `top_<kind>_<n>` is of all time; `top_<period>_<kind>_<n>` names the period, whose key may have an underscore.
-                val split = Period.split(key.removePrefix("top_"))
-                val kind = (split?.rest ?: key.removePrefix("top_")).split('_')
-                val place = kind.getOrNull(1)?.toIntOrNull()?.let { board.top(split?.period ?: Period.ALL).getOrNull(it - 1) } ?: return ""
-                when (kind.getOrNull(0)) {
+                val split = Period.split(tail)
+                val rest = split?.rest ?: tail
+                val kindSep = rest.indexOf('_')
+                if (kindSep <= 0) return ""
+                val kind = rest.substring(0, kindSep)
+                val index = rest.substring(kindSep + 1).toIntOrNull() ?: return ""
+                val place = board.top(split?.period ?: Period.ALL).getOrNull(index - 1) ?: return ""
+                when (kind) {
                     "name" -> place.name
                     "votes" -> place.votes.toString()
                     else -> null

@@ -3,14 +3,19 @@ package mc.xalitoria.vote.paper.board
 import com.xalitoria.util.cache.OfflineCache
 import com.xalitoria.util.kotlin.parseDuration
 import com.xalitoria.util.time.Period
+import com.xalitoria.util.time.PeriodClock
 import com.xalitoria.util.time.Snapshot
+import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.PartyRepository
 import com.xalitoria.vote.db.repository.VoteCountRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import mc.xalitoria.vote.paper.XaliVote
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
@@ -22,20 +27,45 @@ import kotlin.time.Duration.Companion.seconds
  * `top.refresh`, which is how votes that another server counted show up, and straight away for a vote counted here.
  */
 class Board(private val plugin: XaliVote) {
-    private val tops = AtomicReference<Map<Period, Snapshot<VoteCountRepository.Place>>>(emptyMap())
+    private class BoardState(
+        val snapshots: Map<Period, Snapshot<VoteCountRepository.Place>>,
+        val positions: Map<Period, Map<String, Int>>,
+    )
+
+    private val tops = AtomicReference(BoardState(emptyMap(), emptyMap()))
+    private val refreshLock = Mutex()
+
+    @Volatile
+    private var cachedTopConfig: VoteConfig.Top? = null
+
+    @Volatile
+    private var cachedClock: PeriodClock? = null
 
     /**
      * The top voters of [period] on the server's clock as of the last read; empty for a calendar period that ended since (yesterday's top
      * is not today's) until it is read again, which happens at midnight.
      */
-    fun top(period: Period = Period.ALL): List<VoteCountRepository.Place> = tops.get()[period]?.at().orEmpty()
+    fun top(period: Period = Period.ALL): List<VoteCountRepository.Place> = tops.get().snapshots[period]?.at().orEmpty()
 
     /** The place of [name] among the top voters of [period], or 0 when they are not among the places kept. */
-    fun position(name: String, period: Period = Period.ALL): Int =
-        top(period).firstOrNull { it.name.equals(name, ignoreCase = true) }?.position ?: 0
+    fun position(name: String, period: Period = Period.ALL): Int {
+        val state = tops.get()
+        val snap = state.snapshots[period] ?: return 0
+        if (snap.at().isEmpty()) return 0
+        return state.positions[period]?.get(name.lowercase(Locale.ROOT)) ?: 0
+    }
 
     /** The clock of the top, from `top.time-zone` and `top.week-starts-on`. */
-    private val clock get() = plugin.voteConfig.top.clock()
+    private val clock: PeriodClock
+        get() {
+            val topCfg = plugin.voteConfig.top
+            val existing = cachedClock
+            if (existing != null && cachedTopConfig === topCfg) return existing
+            return topCfg.clock().also {
+                cachedClock = it
+                cachedTopConfig = topCfg
+            }
+        }
 
     @Volatile
     var party = PartyRepository.Status(0, 0)
@@ -114,22 +144,27 @@ class Board(private val plugin: XaliVote) {
     }
 
     /** Reads the places, the party and the players who are online again. */
-    suspend fun refresh() {
+    suspend fun refresh() = refreshLock.withLock {
         try {
-            val names = plugin.server.onlinePlayers.map { it.name }
+            val onlineByLower = plugin.server.onlinePlayers.associate { it.name.lowercase(Locale.ROOT) to it.name }
             val size = plugin.voteConfig.top.size.coerceIn(1, 100)
             val clock = clock
             val now = System.currentTimeMillis()
-            val [places, status, held] = dbQuery {
+            val [rawPlaces, status, held] = dbQuery {
                 Triple(
-                    Period.entries.associateWith { Snapshot(clock.window(it, now), VoteCountRepository.top(size, clock.window(it, now))) },
+                    VoteCountRepository.allTops(size, clock, now),
                     PartyRepository.status(),
-                    VoteCountRepository.totals(names),
+                    VoteCountRepository.totals(onlineByLower.values),
                 )
             }
-            tops.set(places)
+            val snapshots = rawPlaces.mapValues { [period, list] -> Snapshot(clock.window(period, now), list) }
+            val positions = rawPlaces.mapValues { [_, list] -> list.associate { it.name.lowercase(Locale.ROOT) to it.position } }
+            tops.set(BoardState(snapshots, positions))
             party = status
-            held.forEach { totals[it.key] = it.value }
+            for ([lower, total] in held) {
+                val orig = onlineByLower[lower] ?: continue
+                if (plugin.server.getPlayerExact(orig) != null) totals[lower] = total
+            }
         } catch (e: Exception) {
             plugin.logger.warning("Could not read the votes: ${e.message}")
         }

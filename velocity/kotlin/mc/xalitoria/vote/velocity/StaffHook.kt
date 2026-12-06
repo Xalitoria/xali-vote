@@ -54,6 +54,7 @@ class VoteStaffValues(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMillis: Long = DEFAULT_TTL_MILLIS,
 ) : StaffValueProvider {
+    /** Cached vote total and pending-queue flag served to XaliStaff placeholders for one player. */
     data class PlayerSnapshot(val name: String, val total: Long, val pending: Boolean)
 
     private class CachedPlayer(val snapshot: PlayerSnapshot, val loadedAt: Long)

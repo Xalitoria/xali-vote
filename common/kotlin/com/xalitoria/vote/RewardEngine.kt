@@ -31,6 +31,7 @@ fun resolveCommands(
         }
 }
 
+/** Returns the default starter reward rules written to `rewards.yml` on first start. */
 fun defaultRewardsConfig(): Map<String, RewardEntry> = mapOf(
     "basic-vote" to RewardEntry(every = 1, exclude = ["milestone"]),
     "milestone" to RewardEntry(after = 10L, every = 5),

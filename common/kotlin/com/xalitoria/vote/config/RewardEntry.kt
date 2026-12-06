@@ -2,6 +2,7 @@ package com.xalitoria.vote.config
 
 import kotlinx.serialization.Serializable
 
+/** Reward schedule rule firing every [every] votes starting at [after], executing [commands] and granting [vouchers]. */
 @Serializable
 data class RewardEntry(
     val every: Int = 1,

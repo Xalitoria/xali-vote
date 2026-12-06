@@ -99,6 +99,11 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
         serverLinks(player)
     }
 
+    private class CachedLinks(val source: com.xalitoria.vote.config.VoteConfig, val links: List<ServerLink>)
+
+    @Volatile
+    private var cachedLinks: CachedLinks? = null
+
     /** Puts the vote links in the player's Server Links screen when `server-links.enabled` is on. */
     private fun serverLinks(player: Player) {
         val config = plugin.voteConfig
@@ -106,7 +111,14 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
             player.setServerLinks(emptyList())
             return
         }
-        val links = usableLinks(config.links).map { ServerLink.serverLink((config.serverLinks.prefix + it.name).toComponent(), it.url) }
+        val cur = cachedLinks
+        val links = if (cur != null && cur.source === config) {
+            cur.links
+        } else {
+            usableLinks(config.links)
+                .map { ServerLink.serverLink((config.serverLinks.prefix + it.name).toComponent(), it.url) }
+                .also { cachedLinks = CachedLinks(config, it) }
+        }
         player.setServerLinks(links)
     }
 

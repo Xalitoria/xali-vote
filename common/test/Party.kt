@@ -175,6 +175,10 @@ class Flow {
         host.ran.clear()
         flow.process("Bob", "site", "")
         assertTrue(host.ran.isEmpty())
+        // Claiming while still offline leaves pending votes intact; claiming once online dispenses them.
+        flow.claim("Bob")
+        assertTrue(host.ran.isEmpty())
+        host.online += "Bob"
         flow.claim("Bob")
         assertEquals(["say hi Bob", "give crate 2 Bob"], host.ran)
         assertEquals(1L, host.totals["Bob"])
@@ -207,13 +211,14 @@ class Flow {
     }
 
     @Test
-    fun `a node with no rewards configured does not steal offline pending votes`() = runBlocking<Unit> {
-        val proxyHost = Host(VoteConfig.Party(), rewards = emptyMap())
+    fun `a node with no rewards configured queues online votes and does not steal pending votes`() = runBlocking<Unit> {
+        val proxyHost = Host(VoteConfig.Party(), rewards = emptyMap()).also { it.online += "Bob" }
         val gameHost = Host(VoteConfig.Party(), rewards = mapOf("a" to RewardEntry(commands = ["give {player} diamond"])))
-        VoteFlow(gameHost).process("Bob", "site", "")
-        // Velocity or lobby joining first with empty rewards leaves the pending vote intact for the gameplay server.
+        // Even while Bob is online on the rewardless proxy/lobby, the vote is queued for a rewarding gameplay server.
+        VoteFlow(proxyHost).process("Bob", "site", "")
         VoteFlow(proxyHost).claim("Bob")
         assertTrue(proxyHost.ran.isEmpty())
+        gameHost.online += "Bob"
         VoteFlow(gameHost).claim("Bob")
         assertEquals(["give Bob diamond"], gameHost.ran)
     }

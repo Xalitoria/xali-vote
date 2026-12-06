@@ -11,12 +11,14 @@ import org.jetbrains.exposed.v1.core.Table
 object VoteLogTable : Table(DatabaseManager.tableName("vote_log")) {
     val id = long("id").autoIncrement()
     val playerName = varchar("player_name", 64)
+    val playerNameLower = varchar("player_name_lower", 64).default("")
     val serviceName = varchar("service_name", 64).default("")
-    val at = long("at").index()
+    val at = long("at")
 
     override val primaryKey = PrimaryKey(id)
 
     init {
-        index(false, playerName, at)
+        index(false, at, playerName)
+        index(false, playerNameLower, at)
     }
 }

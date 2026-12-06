@@ -24,6 +24,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.util.Locale
 
+/** Database operations for per-player vote totals, timestamped vote logs, and period leaderboards. */
 object VoteCountRepository {
     /**
      * Counts a vote for [playerName] made at [at] (milliseconds since the epoch) on [serviceName]: the all-time total is raised and the
@@ -33,12 +34,13 @@ object VoteCountRepository {
     fun increment(playerName: String, at: Long = System.currentTimeMillis(), serviceName: String = ""): Long {
         val lower = playerName.lowercase(Locale.ROOT)
         val canonical = VoteCountTable.select(VoteCountTable.playerName)
-            .where { VoteCountTable.playerName.lowerCase() eq lower }
+            .where { VoteCountTable.playerNameLower eq lower }
             .firstOrNull()?.get(VoteCountTable.playerName) ?: playerName
         val raise = { VoteCountTable.update({ VoteCountTable.playerName eq canonical }) { it[total] = total + 1 } }
         if (raise() == 0) {
             val inserted = VoteCountTable.insertIgnore {
                 it[VoteCountTable.playerName] = canonical
+                it[VoteCountTable.playerNameLower] = lower
                 it[total] = 1
             }
             // Another vote made the row in the meantime.
@@ -46,10 +48,11 @@ object VoteCountRepository {
         }
         VoteLogTable.insert {
             it[VoteLogTable.playerName] = canonical
+            it[VoteLogTable.playerNameLower] = lower
             it[VoteLogTable.serviceName] = serviceName.take(MAX_SERVICE)
             it[VoteLogTable.at] = at
         }
-        return VoteCountTable.selectAll().where { VoteCountTable.playerName eq canonical }.single()[VoteCountTable.total]
+        return VoteCountTable.select(VoteCountTable.total).where { VoteCountTable.playerName eq canonical }.single()[VoteCountTable.total]
     }
 
     /** One place of the leaderboard. */
@@ -63,7 +66,7 @@ object VoteCountRepository {
     fun top(limit: Int, window: Window = Window.ALL): List<Place> {
         val max = limit.coerceAtLeast(0)
         if (window == Window.ALL) {
-            return VoteCountTable.selectAll()
+            return VoteCountTable.select(VoteCountTable.playerName, VoteCountTable.total)
                 .orderBy(VoteCountTable.total to SortOrder.DESC, VoteCountTable.playerName to SortOrder.ASC)
                 .limit(max)
                 .mapIndexed { index, row -> Place(index + 1, row[VoteCountTable.playerName], row[VoteCountTable.total]) }
@@ -77,12 +80,51 @@ object VoteCountRepository {
             .mapIndexed { index, row -> Place(index + 1, row[VoteLogTable.playerName], row[votes]) }
     }
 
+    private val TIMED_PERIODS = Period.entries.filter { it != Period.ALL }
+
+    /**
+     * Loads the top [limit] voters for every [Period] in one [VoteCountTable] query + one single-pass conditional aggregation
+     * over [VoteLogTable] (replacing 8 separate timed scans). Call inside a transaction.
+     */
+    fun allTops(limit: Int, clock: PeriodClock, now: Long = System.currentTimeMillis()): Map<Period, List<Place>> {
+        val max = limit.coerceAtLeast(0)
+        val result = HashMap<Period, List<Place>>(Period.entries.size * 2)
+        result[Period.ALL] = top(max, Window.ALL)
+        if (max == 0) {
+            for (period in TIMED_PERIODS) result[period] = emptyList()
+            return result
+        }
+        val windows = TIMED_PERIODS.associateWith { clock.window(it, now) }
+        val earliest = windows.values.minOf { it.from }
+        val sums = windows.mapValues { entry ->
+            Case().When((VoteLogTable.at greaterEq entry.value.from) and (VoteLogTable.at less entry.value.until), longLiteral(1))
+                .Else(longLiteral(0)).sum()
+        }
+        val perPeriod = TIMED_PERIODS.associateWith { ArrayList<Pair<String, Long>>() }
+        VoteLogTable.select(listOf(VoteLogTable.playerName) + sums.values.toList())
+            .where { VoteLogTable.at greaterEq earliest }
+            .groupBy(VoteLogTable.playerName)
+            .forEach { row ->
+                val name = row[VoteLogTable.playerName]
+                for ([period, expr] in sums) {
+                    val v = row[expr] ?: 0L
+                    if (v > 0L) perPeriod[period]!!.add(name to v)
+                }
+            }
+        val order = compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first }
+        for ([period, entries] in perPeriod) {
+            entries.sortWith(order)
+            result[period] = entries.take(max).mapIndexed { index, pair -> Place(index + 1, pair.first, pair.second) }
+        }
+        return result
+    }
+
     /**
      * How many votes [playerName] has made in every period on [clock] as of [now], all of time included, in one query over the log.
      * Call inside a transaction.
      */
     fun votesIn(playerName: String, clock: PeriodClock, now: Long = System.currentTimeMillis()): Map<Period, Long> {
-        val windows = Period.entries.filter { it != Period.ALL }.associateWith { clock.window(it, now) }
+        val windows = TIMED_PERIODS.associateWith { clock.window(it, now) }
         val sums = windows.mapValues { entry ->
             Case().When((VoteLogTable.at greaterEq entry.value.from) and (VoteLogTable.at less entry.value.until), longLiteral(1))
                 .Else(longLiteral(0)).sum()
@@ -90,7 +132,7 @@ object VoteCountRepository {
         val earliest = windows.values.minOf { it.from }
         val lower = playerName.lowercase(Locale.ROOT)
         val row = VoteLogTable.select(sums.values.toList())
-            .where { (VoteLogTable.playerName.lowerCase() eq lower) and (VoteLogTable.at greaterEq earliest) }
+            .where { (VoteLogTable.playerNameLower eq lower) and (VoteLogTable.at greaterEq earliest) }
             .single()
         return sums.mapValues { row[it.value] ?: 0L } + (Period.ALL to total(playerName))
     }
@@ -99,7 +141,7 @@ object VoteCountRepository {
     fun total(playerName: String): Long {
         val lower = playerName.lowercase(Locale.ROOT)
         return VoteCountTable.select(VoteCountTable.total)
-            .where { VoteCountTable.playerName.lowerCase() eq lower }
+            .where { VoteCountTable.playerNameLower eq lower }
             .sumOf { it[VoteCountTable.total] }
     }
 
@@ -110,10 +152,10 @@ object VoteCountRepository {
         val result = HashMap<String, Long>(distinct.size)
         distinct.forEach { result[it] = 0L }
         for (chunk in distinct.chunked(500)) {
-            VoteCountTable.select(VoteCountTable.playerName, VoteCountTable.total)
-                .where { VoteCountTable.playerName.lowerCase() inList chunk }
+            VoteCountTable.select(VoteCountTable.playerNameLower, VoteCountTable.total)
+                .where { VoteCountTable.playerNameLower inList chunk }
                 .forEach { row ->
-                    val key = row[VoteCountTable.playerName].lowercase(Locale.ROOT)
+                    val key = row[VoteCountTable.playerNameLower]
                     result[key] = (result[key] ?: 0L) + row[VoteCountTable.total]
                 }
         }

@@ -20,6 +20,7 @@ import com.xalitoria.vote.usableLinks
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.MapSerializer
@@ -40,6 +41,7 @@ import org.bukkit.permissions.PermissionDefault
 import org.bukkit.plugin.java.JavaPlugin
 import java.nio.file.Path
 
+/** Paper/Folia entry point for XaliVote: handles Votifier/webhook votes, queued rewards, vote parties, leaderboards, server links, and XaliMenu/XaliRedeem hooks. */
 class XaliVote : JavaPlugin(), VoteHost {
     private val configFile by lazy {
         YamlFile(dataFolder.toPath().resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig)
@@ -100,8 +102,11 @@ class XaliVote : JavaPlugin(), VoteHost {
 
     // The platform, for VoteFlow.
     override val rewards: Map<String, RewardEntry> get() = rewardsConfig
-    override fun isOnline(playerName: String): Boolean = server.getPlayerExact(playerName) != null
-    override fun partyPlayers(): List<String> = server.onlinePlayers.map { it.name }
+    override fun isOnline(playerName: String): Boolean =
+        server.getPlayerExact(playerName)?.let { it.isOnline && it.isConnected } == true
+
+    override fun partyPlayers(): List<String> =
+        server.onlinePlayers.filter { it.isOnline && it.isConnected }.map { it.name }
     override fun console(command: String) { runConsoleCommand(command) }
     override fun voucherCommand(id: String, amount: Int): String? = redeem.command(id, amount)
     override fun counted(playerName: String, total: Long) = board.counted(playerName, total)
@@ -160,7 +165,14 @@ class XaliVote : JavaPlugin(), VoteHost {
         webhookPort = null
         proxyLink?.stop()
         expansion?.unregister()
-        if (::scope.isInitialized) scope.cancel("XaliVote disabling")
+        if (::scope.isInitialized) {
+            scope.cancel("XaliVote disabling")
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+                }
+            }
+        }
         serverLinkSync.clear()
         DatabaseManager.close()
     }

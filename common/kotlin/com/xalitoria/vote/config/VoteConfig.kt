@@ -6,6 +6,7 @@ import com.xalitoria.util.time.PeriodClock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Root `config.yml` model shared by XaliVote on Paper and Velocity. */
 @Serializable
 data class VoteConfig(
     val database: DatabaseConfig = DatabaseConfig(
@@ -32,6 +33,7 @@ data class VoteConfig(
         require(webhook.port in 1..65535) { "webhook.port must be between 1 and 65535" }
     }
 
+    /** Built-in HTTP vote webhook listener settings. */
     @Serializable
     data class Webhook(
         val enabled: Boolean = false,
@@ -70,6 +72,7 @@ data class VoteConfig(
         val once: List<String> = [],
     )
 
+    /** Vote leaderboard cache, paging, and calendar clock settings. */
     @Serializable
     data class Top(
         /** How many places are kept, for the command, the menu and the placeholders. */
@@ -90,6 +93,7 @@ data class VoteConfig(
         fun clock(): PeriodClock = PeriodClock.of(timeZone, weekStartsOn, "top")
     }
 
+    /** XaliMenu voting and leaderboard menu settings. */
     @Serializable
     data class Menu(
         val enabled: Boolean = true,

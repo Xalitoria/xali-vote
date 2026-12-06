@@ -25,6 +25,9 @@ import kotlin.io.path.writeBytes
 class ProxyLink(private val plugin: XaliVote, private val secret: String) : PluginMessageListener {
     private val file get() = plugin.dataPath.resolve("proxy-settings.dat")
 
+    @Volatile
+    private var lastSavedBytes: ByteArray? = null
+
     fun start() {
         plugin.server.messenger.registerIncomingPluginChannel(plugin, Protocol.CHANNEL, this)
         plugin.server.messenger.registerOutgoingPluginChannel(plugin, Protocol.CHANNEL)
@@ -37,7 +40,11 @@ class ProxyLink(private val plugin: XaliVote, private val secret: String) : Plug
 
     /** The settings the proxy shared last time, from the file; null if there are none. */
     fun saved(): Message.Settings? = try {
-        if (file.exists()) Protocol.decode(file.readBytes()) as? Message.Settings else null
+        if (file.exists()) {
+            val bytes = file.readBytes()
+            lastSavedBytes = bytes
+            Protocol.decode(bytes) as? Message.Settings
+        } else null
     } catch (e: Exception) {
         plugin.logger.warning("Could not read proxy-settings.dat: ${e.message}")
         null
@@ -46,11 +53,15 @@ class ProxyLink(private val plugin: XaliVote, private val secret: String) : Plug
     /** Tells the proxy, which tells the other servers, that party number [number] started here. Nothing happens with nobody online to carry it. */
     fun publishParty(number: Long) {
         val carrier = plugin.server.onlinePlayers.firstOrNull() ?: return
-        try {
-            carrier.sendPluginMessage(plugin, Protocol.CHANNEL, Protocol.seal(secret, Message.Party(number)))
-        } catch (e: Exception) {
-            plugin.logger.warning("Could not tell the proxy about party #$number: ${e.message}")
-        }
+        val frame = Protocol.seal(secret, Message.Party(number))
+        carrier.scheduler.run(plugin, {
+            if (!carrier.isOnline) return@run
+            try {
+                carrier.sendPluginMessage(plugin, Protocol.CHANNEL, frame)
+            } catch (e: Exception) {
+                plugin.logger.warning("Could not tell the proxy about party #$number: ${e.message}")
+            }
+        }, null)
     }
 
     override fun onPluginMessageReceived(channel: String, player: Player, message: ByteArray) {
@@ -63,11 +74,14 @@ class ProxyLink(private val plugin: XaliVote, private val secret: String) : Plug
         when (received) {
             is Message.Settings -> {
                 val encoded = Protocol.encode(received)
-                plugin.scope.launch(Dispatchers.IO) {
-                    try {
-                        file.writeBytes(encoded)
-                    } catch (e: Exception) {
-                        plugin.logger.warning("Could not save proxy-settings.dat: ${e.message}")
+                if (!encoded.contentEquals(lastSavedBytes)) {
+                    lastSavedBytes = encoded
+                    plugin.scope.launch(Dispatchers.IO) {
+                        try {
+                            file.writeBytes(encoded)
+                        } catch (e: Exception) {
+                            plugin.logger.warning("Could not save proxy-settings.dat: ${e.message}")
+                        }
                     }
                 }
                 plugin.runTask { plugin.applyShared(received) }

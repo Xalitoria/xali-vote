@@ -137,7 +137,14 @@ class XaliVote(
             staffHooked = false
         }
         relay?.stop()
-        if (::scope.isInitialized) scope.cancel("XaliVoteVelocity shutting down")
+        if (::scope.isInitialized) {
+            scope.cancel("XaliVoteVelocity shutting down")
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+                }
+            }
+        }
         DatabaseManager.close()
     }
 

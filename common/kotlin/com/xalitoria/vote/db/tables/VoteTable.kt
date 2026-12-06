@@ -7,6 +7,7 @@ import org.jetbrains.exposed.v1.core.Table
 object VoteTable : Table(DatabaseManager.tableName("votes")) {
     val id = long("id").autoIncrement()
     val playerName = varchar("player_name", 64)
+    val playerNameLower = varchar("player_name_lower", 64).default("")
     val serviceName = varchar("service_name", 64)
     val address = varchar("address", 128)
     val timestamp = long("timestamp")
@@ -15,6 +16,6 @@ object VoteTable : Table(DatabaseManager.tableName("votes")) {
     override val primaryKey = PrimaryKey(id)
 
     init {
-        index(false, playerName, timestamp)
+        index(false, playerNameLower, timestamp)
     }
 }
