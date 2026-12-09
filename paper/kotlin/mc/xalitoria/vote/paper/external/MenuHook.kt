@@ -46,6 +46,7 @@ class MenuHook(private val plugin: XaliVote) {
     private fun idOf(name: String): String? = if (name in api.menus) name else api.menuId(plugin, ShippedMenus.current(name))
 
     private fun open(player: Player, name: String): Boolean {
+        if (!plugin.voteConfig.menu.enabled) return false
         val id = idOf(name) ?: return false
         // Opening is done on the thread of the player.
         player.runTask(plugin) { api.open(player, id) }

@@ -299,7 +299,6 @@ class XaliVote : JavaPlugin(), VoteHost {
         val settings = voteConfig.menu
         if (!settings.enabled) {
             if (menu != null) logger.info("menu.enabled is off: /vote lists the links in chat. XaliMenu keeps the menus until the server restarts.")
-            menu = null
             return
         }
         menu?.let { connected ->
