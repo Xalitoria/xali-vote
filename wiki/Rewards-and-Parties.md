@@ -1,35 +1,23 @@
 # Rewards and Parties
 
-Each valid vote increments the player's all-time vote counter, appends a timestamped entry to the vote log, delivers or queues rewards, and advances the vote party counter.
+Every valid vote adds 1 to the player's all-time vote count, saves a timestamped log entry for leaderboards, delivers or queues their rewards, and moves the vote party counter forward.
 
-## Username validation
+## Username Validation
 
-Before counting a vote or running commands, XaliVote validates the username against:
+Before counting a vote or running commands, XaliVote checks that the username looks like a real Minecraft name. It must be 3 to 24 letters, numbers, or underscores, with an optional Bedrock/Floodgate prefix (`.`, `*`, `+`, `-`, `~`, or `!`). Invalid names (like `@a`, names with spaces, or color tags) are ignored and logged without touching the database or running commands.
 
-```text
-^[.*+~!-]?[A-Za-z0-9_]{3,24}$
-```
+## Reward Rules (`rewards.yml`)
 
-Standard Java names and Floodgate/Geyser Bedrock prefixes (`.`, `*`, `+`, `-`, `~`, `!`) are accepted. Malformed names (such as `@a`, spaces, or MiniMessage tags) are ignored and logged without database changes or command execution.
+Each player's all-time count starts at `1` (matched case-insensitively). For vote number `n`, XaliVote checks `rewards.yml` in three steps:
 
----
-
-## Reward rules (`rewards.yml`)
-
-Each player's all-time count starts at `1` in `<prefix>vote_counts` (matched case-insensitively by `player_name_lower`). For vote number `n`, XaliVote evaluates `rewards.yml` in three steps:
-
-1. **Match**: A rule matches when:
-   ```text
-   n >= after  AND  (n - after) % max(every, 1) == 0
-   ```
-   Values of `every` below `1` are treated as `1`.
-2. **Exclude**: Matching rules stack by default. If a matching rule lists another matching rule's name under `exclude`, it is suppressed for that vote.
-3. **Dispatch**: For each remaining rule, XaliVote executes `commands` (replacing `{player}` with the voter's name) and then `vouchers`.
+1. **Match:** A rule matches if `n` is at least `after` and falls on every `every` votes from there (for example, `after: 5, every: 5` matches votes `5, 10, 15, 20...`). Any `every` value below `1` acts like `1`.
+2. **Exclude:** Matching rules stack by default. If a matching rule lists another matching rule under `exclude`, it steps aside for that vote.
+3. **Run rewards:** For every remaining matching rule, XaliVote runs `commands` (replacing `{player}` with the voter's username) and then gives `vouchers`.
 
 > [!NOTE]
-> The reward engine operates strictly on cumulative vote counts (`after`, `every`, `exclude`, `commands`, `vouchers`). It does not provide per-site filters, random chance tables, or daily streaks. Dispatch a crate or voucher command (such as XaliCrates or XaliRedeem) from `commands` or `vouchers` for randomized rewards.
+> `rewards.yml` works purely on all-time vote counts (`after`, `every`, `exclude`, `commands`, `vouchers`). For random drops or crate keys, run a crate or voucher command (like [XaliCrates](https://wiki.xalitoria.com/xali-crates/) or [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/)) inside `commands` or `vouchers`.
 
-### Example configuration
+### Example Rewards File
 
 **File:** `plugins/XaliVote/rewards.yml`
 ```yaml
@@ -44,7 +32,7 @@ basic-vote:
     - "eco give {player} 250"
     - "give {player} diamond 1"
 
-# One-time bonus on vote #1 (high `every` prevents repeats)
+# One-time welcome bonus on vote #1 (a huge `every` prevents repeats)
 first-vote:
   after: 1
   every: 1000000
@@ -63,7 +51,7 @@ milestone:
   vouchers:
     vote-crate: 1
 
-# Runs on votes 10, 20, 30, ... (suppresses both basic-vote and milestone)
+# Runs on votes 10, 20, 30, ... (replaces both basic-vote and milestone)
 mega-milestone:
   after: 10
   every: 10
@@ -74,55 +62,53 @@ mega-milestone:
 ```
 
 > [!TIP]
-> To trigger `mega-milestone` every 50 votes instead of every 10, set `after: 50` and `every: 50`.
+> Want `mega-milestone` every 50 votes instead of every 10? Change `after: 50` and `every: 50`.
 
-### Walkthrough: vote #1, #5, and #10
+### Walkthrough: Vote #1, #5, and #10
 
 Using the `rewards.yml` above:
 
-| Vote # | Rules matched | Suppressed by `exclude` | Rewards given |
+| Vote # | Rules Matched | Skipped by `exclude` | Rewards Given |
 |---|---|---|---|
 | `#1` | `basic-vote`, `first-vote` | None | Both stack: `$250`, `1 diamond`, `2 golden_apple`, and welcome broadcast. |
 | `#2`–`#4` | `basic-vote` | None | `$250` and `1 diamond`. |
 | `#5` | `basic-vote`, `milestone` | `basic-vote` (excludes `milestone`) | Only `milestone`: `$1,000` and `1x vote-crate` voucher. |
-| `#10` | `basic-vote`, `milestone`, `mega-milestone` | `basic-vote` and `milestone` (both exclude `mega-milestone`) | Only `mega-milestone`: `$5,000` and `1x legendary-crate` voucher. |
+| `#10` | `basic-vote`, `milestone`, `mega-milestone` | `basic-vote` and `milestone` | Only `mega-milestone`: `$5,000` and `1x legendary-crate` voucher. |
 
-### XaliRedeem vouchers (Paper only)
+### XaliRedeem Vouchers (Paper Only)
 
-When [XaliRedeem](https://github.com/Xalitoria/xali-redeem) is installed on Paper, each `<id>: <amount>` entry under `vouchers` (with `amount > 0`) executes:
+When [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) is installed on Paper, each `<id>: <amount>` entry under `vouchers` (with `amount > 0`) runs:
 
 ```text
 xaliredeem admin give {player} <id> <amount>
 ```
 
-* Voucher IDs must match `[a-z0-9_-]+`; invalid IDs are skipped with a console warning.
-* If XaliRedeem is not installed, XaliVote warns at startup/reload and omits voucher commands.
-* Velocity ignores `vouchers` with a warning; configure vouchers on backend Paper servers.
-* XaliRedeem vouchers can also require a minimum vote count via `%xvote_votes%` (see [Placeholders](Placeholders#using-placeholders-with-xaliredeem)).
+- Voucher IDs may only contain lowercase letters, numbers, underscores (`_`), and hyphens (`-`). Invalid IDs are skipped with a console warning.
+- If XaliRedeem is not installed on Paper, XaliVote logs a warning on startup/reload and skips voucher lines.
+- Velocity also skips `vouchers` with a warning because XaliRedeem is Paper-only — set up vouchers on backend Paper servers instead.
+- Suppose `rewards.yml` contains **only** voucher rules (no `commands`) on Velocity, or on Paper without XaliRedeem (or with only invalid IDs or amounts `<= 0`). XaliVote treats that node as rewardless and leaves votes queued until a server with XaliRedeem claims them.
+- If a rule (or another rule in `rewards.yml`) has **both** `commands` and `vouchers`, the server still counts as rewarding. The command runs, and only the voucher is skipped when XaliRedeem is missing.
+- XaliRedeem vouchers can also require a minimum vote count using `%xvote_votes%` (see [Placeholders](Placeholders#using-placeholders-with-xaliredeem)).
 
----
+## Offline Vote Queuing and Claiming
 
-## Offline vote queuing and claiming
+1. **Count and log:** XaliVote adds `1` to the player's total and logs the vote safely in one database step. Even two votes arriving at the exact same moment get separate, sequential vote numbers.
+2. **Deliver or queue:**
+   - If the server has runnable rewards (at least one command, or a valid voucher with XaliRedeem installed) and the player is online, rewards run right away. If the player logs out mid-save, the vote is queued for later.
+   - If the player is offline, the vote stays queued with its vote number. The same happens if the node has no runnable rewards (Velocity, an empty lobby, or voucher-only Paper without XaliRedeem).
+3. **Claim on join:**
+   - Servers with no runnable rewards leave queued votes untouched so players can claim them on a real gameplay server.
+   - Rewarding servers claim pending votes one by one (oldest first) so each vote is guaranteed to be rewarded **only once**, even across multiple servers sharing a database.
 
-1. **Count and log**: XaliVote increments `<prefix>vote_counts` (`total = total + 1`) and inserts a row into `<prefix>vote_log` inside one SQL transaction. Concurrent votes for the same player receive sequential, distinct `vote_number` values.
-2. **Deliver or queue**:
-   * If the node has rewards configured (`commands` or `vouchers` non-empty) and the player is online, rewards run immediately for that `vote_number`. If the player disconnects during the database write, the vote is saved to `<prefix>votes`.
-   * If the player is offline—or the node has no rewards configured (such as Velocity or a lobby)—the vote is inserted into `<prefix>votes` with its `vote_number`.
-3. **Claim on join**:
-   * Rewardless nodes leave `<prefix>votes` untouched when a player connects.
-   * Rewarding nodes query pending rows asynchronously (case-insensitive, oldest first by `timestamp`) and delete each row individually (`DELETE ... WHERE id = ?`), granting rewards only when the delete affects `1` row. This prevents double-claiming across servers sharing a database.
+## Vote Parties
 
----
-
-## Vote parties
-
-When `party.enabled: true`, every valid vote (online or offline, any service) increments `<prefix>vote_party`.
+When `party.enabled: true`, every valid vote (online or offline, from any site) adds `1` to the shared vote party counter.
 
 **File:** `plugins/XaliVote/config.yml`
 ```yaml
 party:
   enabled: true
-  votes: 50
+  votes: 50                      # Trigger a party every 50 votes
   commands:
     - "give {player} diamond 2"
     - "eco give {player} 500"
@@ -130,21 +116,28 @@ party:
     - "say Vote party #{party}! Everyone online received a gift ({votes} votes)."
 ```
 
-### Trigger behavior
+**What you see in-game when a player checks `/vote party` and when the party fires:**
 
-* **Atomic claiming**: XaliVote runs a guarded SQL update (`WHERE id = 1 AND progress >= <votes>`) that subtracts `party.votes` and increments `parties`. Only one node claims each party number even under concurrent votes.
-* **`party.once` vs. `party.commands`**:
-  * `party.once` runs once on the node that triggered the party (`{party}`, `{votes}`).
-  * `party.commands` runs once per online, connected player whose name passes validation (`{player}`, `{party}`, `{votes}`).
-* **Cross-server relay**: Behind Velocity with `proxy.enabled: true`, the triggering node sends a signed `Message.Party(number)` frame on `xalivote:main` so every other server runs `party.commands` for its online players. See [Network Setup](Network-Setup#vote-party-relay).
-* **Deduplication**: Each node tracks the last 128 party numbers in memory to ignore replayed frames.
-* **Lowering `party.votes`**: If `party.votes` is lowered below current `progress`, the next vote fires overdue parties up to a cap of `20` per vote.
+```text
+XALIVOTE > Vote party
+49 of 50 votes counted, 1 to go. Parties so far: 13.
 
----
+[Server] Vote party #14! Everyone online received a gift (50 votes).
+```
 
-## HTTP webhook voting (Paper only)
+### How Parties Fire
 
-Paper includes an embedded Ktor CIO HTTP listener (`POST /vote`) for vote sites or custom tools that do not use NuVotifier.
+- **Single trigger across your network:** Even if multiple votes arrive at once on different servers, only one server or proxy claims each party number.
+- **`party.once` vs. `party.commands`:**
+  - `party.once` runs once on whichever node triggered the party (`{party}`, `{votes}`).
+  - `party.commands` runs once for each online player with a valid username (`{player}`, `{party}`, `{votes}`).
+- **Cross-server relay:** Behind Velocity with `proxy.enabled: true`, the triggering node sends a signed party notice over `xalivote:main` so every other server runs `party.commands` for its own online players. See [Network Setup](Network-Setup#vote-party-relay).
+- **Duplicate protection:** Each server remembers the last 128 party numbers so a party never runs twice.
+- **Lowering `party.votes`:** If you lower `party.votes` below the current progress, the next vote triggers any overdue parties (up to `20` per vote).
+
+## HTTP Webhook Voting (Paper Only)
+
+Paper includes a built-in HTTP webhook (`POST /vote`) for vote sites or custom tools that do not use NuVotifier. Note that **NuVotifier** (or VotifierPlus providing `Votifier`) is still required for XaliVote to load on Paper, even if you only use the HTTP webhook.
 
 ### Configuration
 
@@ -152,16 +145,17 @@ Paper includes an embedded Ktor CIO HTTP listener (`POST /vote`) for vote sites 
 ```yaml
 webhook:
   enabled: true
-  port: 8193          # Avoid 8192 if NuVotifier already binds it
+  host: "127.0.0.1"              # Default "0.0.0.0"; use "127.0.0.1" behind Nginx/Caddy
+  port: 8193                     # Avoid 8192 if NuVotifier uses it
   secret: "change-me-to-a-long-random-secret"
 ```
 
 > [!WARNING]
-> The webhook binds `0.0.0.0`. Always set a strong `webhook.secret` and restrict the port with a firewall. If `webhook.secret` is blank, the webhook refuses to start and rejects all requests.
+> By default, `webhook.host` is `"0.0.0.0"` (all network interfaces). Always set a strong `webhook.secret`, and either bind `"127.0.0.1"` behind a reverse proxy or lock down the port with a firewall. If `webhook.secret` is blank, XaliVote never starts the HTTP server (callers get connection refused, not `401 Unauthorized`).
 
-### Request format and authentication
+### Request Format and Authentication
 
-Send `POST /vote` with `Content-Type: application/json` (maximum body size: 16 KiB):
+Send `POST /vote` with `Content-Type: application/json` (maximum body size: 16 KiB, or 16,384 bytes):
 
 ```json
 {
@@ -172,50 +166,49 @@ Send `POST /vote` with `Content-Type: application/json` (maximum body size: 16 K
 }
 ```
 
-* `username`: required, 1–32 chars, must pass [username validation](#username-validation).
-* `serviceName`: required, 1–64 chars.
-* `address`: optional, up to 128 chars.
-* **Secret** (constant-time comparison): supply via `Authorization: Bearer <secret>`, `X-Webhook-Secret: <secret>`, or the JSON `"secret"` field. If both a header and a non-empty JSON `"secret"` are sent, both must match `webhook.secret`.
+- `username`: Required, 1–32 non-blank characters. The webhook accepts any 1–32 character name with `200 OK` (`"Vote queued"`), then runs [username validation](#username-validation) in the background. Invalid names like `"ab"` or `"@a"` are silently dropped instead of returning `400`.
+- `serviceName`: Required, 1–64 non-blank characters.
+- `address`: Optional, up to 128 characters.
+- **Secret:** Send your `webhook.secret` using `Authorization: Bearer <secret>`, `X-Webhook-Secret: <secret>`, or the JSON `"secret"` field. If you send **both** headers, both must match (and any non-empty JSON `"secret"` must also match). Extra whitespace is trimmed only from `Authorization: Bearer`, not from `X-Webhook-Secret` or the JSON `"secret"`.
 
-Test request:
+Test request with `curl`:
 
-```console
-user $ curl -i -X POST http://127.0.0.1:8193/vote \
-         -H 'Content-Type: application/json' \
-         -H 'Authorization: Bearer change-me-to-a-long-random-secret' \
-         -d '{"username":"Steve","serviceName":"example.com"}'
+```bash
+curl -i -X POST http://127.0.0.1:8193/vote \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer change-me-to-a-long-random-secret' \
+  -d '{"username":"Steve","serviceName":"example.com"}'
 ```
 
 | Status | Meaning |
 |---|---|
-| `200 OK` | Vote accepted and queued for processing. |
-| `400 Bad Request` | Malformed JSON, blank `username`/`serviceName`, or field length exceeded. |
-| `401 Unauthorized` | Missing or invalid secret, or `webhook.secret` is blank. |
-| `413 Payload Too Large` | Body exceeds 16 KiB (`16384` bytes). |
+| `200 OK` | Vote accepted and queued for processing (including 1–32 character usernames that later fail background validation and are dropped). |
+| `400 Bad Request` | Broken JSON, missing/blank `username` or `serviceName`, or a field is too long. |
+| `401 Unauthorized` | Missing or wrong secret. |
+| `408 Request Timeout` | The client took longer than **10 seconds** to finish sending the request body. |
+| `413 Payload Too Large` | Request body is larger than 16 KiB (`16,384` bytes). |
 
----
+## Time-Bounded Leaderboards
 
-## Time-bounded leaderboards
+Every counted vote is saved with its exact timestamp and site name. Timed leaderboards read straight from that history, so data never needs to be wiped, and changing `top.time-zone` or `top.week-starts-on` takes effect on the next refresh.
 
-Every counted vote inserts a row into `<prefix>vote_log` with `at` (UTC epoch milliseconds) and `service_name`. Timed leaderboards are computed from this log—data is never wiped, and changing `top.time-zone` or `top.week-starts-on` applies on the next refresh.
-
-### Supported periods
+### Supported Periods
 
 | Period | Type | Window |
 |---|---|---|
-| `day` | Calendar | Midnight to next midnight in `top.time-zone` (DST-aware: 23h or 25h on transitions). |
+| `day` | Calendar | Midnight to next midnight in `top.time-zone` (23h or 25h on Daylight Saving Time switch days). |
 | `week` | Calendar | Current week starting at midnight on `top.week-starts-on` (default `monday`). |
-| `month` | Calendar | Midnight on the 1st of the current month to the 1st of the next month. |
-| `year` | Calendar | January 1 at midnight to January 1 of the next year. |
+| `month` | Calendar | Midnight on the 1st of this month to the 1st of next month. |
+| `year` | Calendar | January 1 at midnight to January 1 of next year. |
 | `rolling_day` | Rolling | Last 24 hours. |
 | `rolling_week` | Rolling | Last 7 days (`168` hours). |
 | `rolling_month` | Rolling | Last 30 days (`720` hours). |
 | `rolling_year` | Rolling | Last 365 days (`8760` hours). |
-| `all` | All-time | Read directly from `<prefix>vote_counts` (`total`). |
+| `all` | All-time | Total all-time votes for every player. |
 
-### Caching and rollover
+### Caching and Rollover
 
-* **Tie-breaking**: Sorted by vote count descending, then `player_name` ascending.
-* **Refresh schedule**: All 9 periods load in a single SQL pass every `top.refresh` (default `1m`, minimum `5s`), 2 seconds after a local vote (debounced), and 1 second after calendar midnight.
-* **Midnight expiry**: Each cached period stores its time window in a `Snapshot`. Once midnight passes in `top.time-zone`, yesterday's snapshot expires immediately instead of displaying yesterday's leaderboard as today's.
-* **XaliMenu `/vote top`**: The shipped `xalivote:top` GUI displays the `all`-time board (`xalivote:top` catalog). Use `/vote top <period> [page]` or `%xvote_top_<period>_...%` for timed periods.
+- **Ties:** Ranks are numbered **sequentially (`1, 2, 3`)**, not shared (unlike XaliPlaytime and XaliRefer). Tied players are sorted by highest vote count first, then alphabetically by username (timed leaderboards sort case-sensitively; `all` uses your database's sort order).
+- **Refresh schedule:** All 9 periods reload together every `top.refresh` (default `1m`, minimum `5s`), shortly after a local vote, and one second after midnight in `top.time-zone`.
+- **Clean midnight reset:** Once midnight passes in your time zone, yesterday's board clears immediately instead of showing yesterday's leaders as today's.
+- **XaliMenu `/vote top`:** The default `xalivote:top` GUI shows the `all`-time leaderboard. Use `/vote top <period> [page]` or `%xvote_top_<period>_...%` for timed leaderboards.

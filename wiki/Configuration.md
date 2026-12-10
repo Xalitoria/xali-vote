@@ -1,8 +1,8 @@
 # Configuration
 
-XaliVote writes default YAML files on first start and never overwrites existing files, preserving comments and formatting. Keys introduced in newer versions fall back to their defaults until added manually. To generate a fresh file with all current keys, rename the existing file and run `/vote reload` (or `/xalivotev reload` on Velocity).
+XaliVote writes default YAML files on first start and **never overwrites your edits**. Any new keys added in future updates automatically use built-in defaults until you add them. To see a clean copy of the latest defaults, rename your existing file and run `/vote reload` (or `/xalivotev reload` on Velocity).
 
-## Files
+## Configuration Files
 
 ### Paper / Folia (`plugins/XaliVote/`)
 
@@ -10,24 +10,26 @@ XaliVote writes default YAML files on first start and never overwrites existing 
 |---|---|
 | `config.yml` | Database, HTTP webhook, vote links, Server Links, vote party, leaderboards (`top`), XaliMenu (`menu`), and Velocity (`proxy`) settings. |
 | `rewards.yml` | Cumulative and milestone reward rules (`after`, `every`, `commands`, `vouchers`, `exclude`). |
-| `messages.yml` | Player-facing chat templates, headings, period labels, and command responses (kebab-case keys). |
+| `messages.yml` | Chat messages, headers, period labels, and command responses (kebab-case keys). |
 | `vote.db` | Local SQLite database when `database.type: sqlite`. |
-| `proxy-settings.dat` | Binary cache of the latest `links`, `server-links`, and `party` settings from Velocity. Delete to clear cached proxy settings. |
-| `menus/vote.conf`, `menus/top.conf` | Shipped XaliMenu definitions written when missing (`menu.write-menus: true`). Overwritten only via `/vote admin menus reset`. |
+| `proxy-settings.dat` | Saved copy of the latest `links`, `server-links`, and `party` settings sent by Velocity. Delete to clear cached proxy settings. |
+| `menus/vote.conf`, `menus/top.conf` | Default XaliMenu files written when missing (`menu.write-menus: true`). Replaced only by `/vote admin menus reset`. |
 
 ### Velocity (`plugins/xalivote/`)
 
 | File | Purpose |
 |---|---|
-| `config.yml` | Same schema as Paper's `config.yml`. Syncs `links`, `server-links`, and `party` when `proxy.enabled: true`. `webhook`, `top`, and `menu` are unused. |
-| `rewards.yml` | Same schema as Paper's `rewards.yml`. Only proxy console commands run; `vouchers` are ignored with a warning. Leave `commands: []` empty when backend Paper servers handle rewards. |
+| `config.yml` | Same layout as Paper's `config.yml`. Syncs `links`, `server-links`, and `party` when `proxy.enabled: true`. `webhook`, `top`, and `menu` are ignored on Velocity. |
+| `rewards.yml` | Same layout as Paper's `rewards.yml`. Runs proxy console commands only (`vouchers` are ignored with a warning because XaliRedeem is Paper-only). If `rewards.yml` has **only** voucher rules (no `commands`), Velocity treats itself as rewardless and leaves votes queued until a server with XaliRedeem claims them. If a rule has both `commands` and `vouchers`, the command still runs and only the voucher is skipped. |
 | `vote.db` | Local SQLite file when `database.type: sqlite` (not for multi-server networks). |
 
----
+## Starter Configurations
 
-## Configuration examples
+See [Network Setup](Network-Setup) for proxy forwarding, rewardless lobby queuing, and vote party relay details.
 
-### Single-server setup (SQLite, vote links, vote party, HTTP webhook)
+### Single Server
+
+SQLite storage, vote links, Server Links, vote party, and Paper's HTTP webhook:
 
 **File:** `plugins/XaliVote/config.yml`
 ```yaml
@@ -39,7 +41,8 @@ database:
 
 webhook:
   enabled: true
-  port: 8193                              # Avoid 8192 if NuVotifier binds it
+  host: "127.0.0.1"              # Listen on localhost behind a reverse proxy (default 0.0.0.0)
+  port: 8193                     # Avoid 8192 if NuVotifier uses it
   secret: "replace-with-a-long-random-secret"
 
 links:
@@ -55,7 +58,7 @@ server-links:
 
 party:
   enabled: true
-  votes: 25
+  votes: 25                      # Fire a vote party every 25 votes
   commands:
     - "eco give {player} 500"
     - "give {player} diamond 2"
@@ -76,12 +79,12 @@ menu:
   write-menus: true
 
 proxy:
-  enabled: false
+  enabled: false                 # Standalone server
 ```
 
-### Multi-server setup (MariaDB + Velocity)
+### Multi-Server Network
 
-Use the same database block on Velocity and every backend server. Manage `links`, `server-links`, and `party` on Velocity.
+Use the same `database` block on Velocity and every backend server. Manage `links`, `server-links`, and `party` once on Velocity:
 
 **File:** `plugins/xalivote/config.yml` (Velocity)
 ```yaml
@@ -138,7 +141,7 @@ database:
 webhook:
   enabled: false
 
-# links, server-links, and party are received from Velocity while proxy.enabled is true.
+# links, server-links, and party come from Velocity while proxy.enabled is true.
 
 top:
   size: 10
@@ -157,97 +160,94 @@ proxy:
   enabled: true
 ```
 
-See [Network Setup](Network-Setup) for proxy forwarding, rewardless lobby configuration, and vote party relay details.
+## Main Config Reference
 
----
-
-## `config.yml` reference
-
-All keys are validated at startup and on `/vote reload`. Invalid values (unknown time zone, invalid port, bad table prefix) abort reload without changing active settings.
+Settings in `config.yml` are checked on startup and on `/vote reload`. Invalid values stop a reload safely without touching your running settings.
 
 ### Database (`database`)
 
+Changing any `database.*` setting requires a **full server or proxy restart** (`/vote reload` does not reconnect the database).
+
 | Key | Default | Description |
 |---|---|---|
-| `database.type` | `sqlite` | `sqlite`, `mariadb`, or `mysql` (case-insensitive). Use `mariadb` for MariaDB servers. |
-| `database.table-prefix` | `xalivote_` | Prepended to all four table names. Must match `[A-Za-z0-9_]*`. Changing it requires a restart and creates new tables. |
-| `database.sqlite.filename` | `vote.db` | SQLite filename inside the plugin data directory. |
+| `database.type` | `sqlite` | `sqlite`, `mariadb`, or `mysql`. Always use `mariadb` for MariaDB servers. |
+| `database.table-prefix` | `xalivote_` | Prefix added to all four table names (letters, digits, and underscores only). |
+| `database.sqlite.filename` | `vote.db` | SQLite filename inside the plugin folder. |
 | `database.mysql.host` | `localhost` | Database host or IP address. |
 | `database.mysql.port` | `3306` | Database port. |
-| `database.mysql.database` | `vote` | Database/schema name. |
+| `database.mysql.database` | `vote` | Database name. |
 | `database.mysql.username` | `root` | Database username. |
 | `database.mysql.password` | `""` | Database password. |
-| `database.mysql.use-ssl` | `false` | Enables SSL (`sslMode=verify-full` for MariaDB, `useSSL=true` for MySQL). |
-| `database.mysql.pool-size` | `4` | Maximum HikariCP connection pool size. |
+| `database.mysql.use-ssl` | `false` | Encrypts database connections with TLS/SSL. |
+| `database.mysql.pool-size` | `4` | Maximum simultaneous database connections. |
 
 > [!NOTE]
-> Older configs used camelCase database keys (`tablePrefix`, `useSsl`, `poolSize`). Rename them to kebab-case (`table-prefix`, `use-ssl`, `pool-size`); unknown keys are ignored and revert to defaults.
+> Older configs used joined-word camelCase keys (`tablePrefix`, `useSsl`, `poolSize`). Rename them to hyphenated lowercase kebab-case keys (`table-prefix`, `use-ssl`, `pool-size`), because unknown keys are ignored and fall back to defaults.
 
-### HTTP webhook (`webhook`) — Paper only
-
-| Key | Default | Description |
-|---|---|---|
-| `webhook.enabled` | `false` | Starts the embedded Ktor HTTP server for `POST /vote`. |
-| `webhook.port` | `8192` | Port bound on `0.0.0.0` (`1`–`65535`). NuVotifier defaults to `8192`; choose another free port to avoid bind failure. |
-| `webhook.secret` | `""` | Shared secret required on every request. Mandatory when `webhook.enabled: true`; if blank, the webhook refuses to start and rejects all requests. |
-
-### Vote links (`links` and `server-links`)
+### HTTP Webhook (`webhook`) — Paper Only
 
 | Key | Default | Description |
 |---|---|---|
-| `links` | `[]` | List of vote sites. Fields: `name` (required), `url` (required, `http://` or `https://` with non-blank host), `description` (optional, default `""`). Invalid entries are skipped and logged. Up to 40 links sync over Velocity. |
-| `server-links.enabled` | `false` | Publishes valid vote links to Minecraft's pause-menu Server Links screen. |
-| `server-links.prefix` | `"Vote: "` | Prefix added before each link `name` in Server Links. Supports color codes and MiniMessage. |
+| `webhook.enabled` | `false` | Starts the built-in HTTP server for `POST /vote`. |
+| `webhook.host` | `"0.0.0.0"` | Address the webhook listens on (must not be blank). Set to `"127.0.0.1"` when running behind a reverse proxy like Nginx or Caddy. |
+| `webhook.port` | `8192` | Port to listen on (`1`–`65535`). NuVotifier also defaults to `8192`, so pick a different port (like `8193`) if NuVotifier uses `8192`. |
+| `webhook.secret` | `""` | Shared secret required on every request. If left blank, XaliVote never starts the HTTP server (callers get connection refused, not `401 Unauthorized`). |
 
-### Vote party (`party`)
+### Vote Links (`links` and `server-links`)
+
+| Key | Default | Description |
+|---|---|---|
+| `links` | `[]` | List of vote sites. Each entry has `name` (required), `url` (required `http://` or `https://` address), and `description` (optional). Invalid entries are skipped with a warning. Up to 40 links sync over Velocity. |
+| `server-links.enabled` | `false` | Adds your valid vote links to Minecraft's pause-menu Server Links screen. On Velocity, setting this to `false` actively **clears all Server Links** on every backend connect (including links set by Paper or other plugins). |
+| `server-links.prefix` | `"Vote: "` | Text shown before each link `name` in Server Links. Supports color codes and MiniMessage. |
+
+### Vote Party (`party`)
 
 | Key | Default | Description |
 |---|---|---|
 | `party.enabled` | `false` | Counts valid votes toward vote parties. |
-| `party.votes` | `25` | Votes required per party (minimum `1`). |
-| `party.commands` | `[]` | Console commands run once per online player when a party fires. Placeholders: `{player}`, `{party}`, `{votes}`. |
-| `party.once` | `[]` | Console commands run once on the triggering node. Placeholders: `{party}`, `{votes}`. |
+| `party.votes` | `25` | Votes required to trigger a party (minimum `1`). |
+| `party.commands` | `[]` | Console commands run once for each online player when a party fires. Placeholders: `{player}`, `{party}`, `{votes}`. |
+| `party.once` | `[]` | Console commands run once on the server or proxy that triggered the party. Placeholders: `{party}`, `{votes}`. |
 
-### Leaderboards (`top`) — Paper only
-
-| Key | Default | Description |
-|---|---|---|
-| `top.size` | `10` | Ranked voters cached in memory for `/vote top`, XaliMenu, and `%xvote_top_...%` (`1`–`100`). |
-| `top.per-page` | `10` | Entries per page in chat `/vote top` (minimum `1`). |
-| `top.refresh` | `1m` | Refresh interval for leaderboards, party progress, and online totals (`30s`, `1m`, `5m`; minimum `5s`). Also refreshes at calendar midnight and 2 seconds after a local vote. |
-| `top.time-zone` | `""` | IANA time zone ID for calendar periods (`day`, `week`, `month`, `year`), e.g. `Europe/Paris` or `America/New_York`. Empty uses the JVM default time zone. |
-| `top.week-starts-on` | `monday` | First day of a calendar week (`monday`–`sunday`). `monday` follows ISO 8601. |
-
-### XaliMenu integration (`menu`) — Paper only
+### Leaderboards (`top`) — Paper Only
 
 | Key | Default | Description |
 |---|---|---|
-| `menu.enabled` | `true` | Opens XaliMenu GUIs for `/vote` and `/vote top` when XaliMenu is installed. Falls back to chat when disabled or absent. |
-| `menu.name` | `xalivote:vote` | Menu ID for `/vote` and `/vote menu` (shipped `xalivote:vote` or a custom menu in `plugins/XaliMenu/menus`). |
-| `menu.top` | `xalivote:top` | Menu ID for `/vote top` (without a period or page argument). |
-| `menu.write-menus` | `true` | Writes missing shipped menus (`vote.conf`, `top.conf`) to `plugins/XaliVote/menus` on startup and reload. Never overwrites existing files. |
+| `top.size` | `10` | How many ranked voters stay cached in memory for `/vote top`, XaliMenu, and `%xvote_top_...%` (`1`–`100`). |
+| `top.per-page` | `10` | Entries per page in `/vote top` (`>= 1`). |
+| `top.refresh` | `1m` | How often leaderboards, party progress, and online totals refresh (`30s`, `1m`, `5m`). Values shorter than `5s` are silently clamped up to `5s` instead of failing validation. Also refreshes right after midnight and shortly after a local vote. |
+| `top.time-zone` | `""` | Time zone for daily, weekly, monthly, and yearly resets (like `Europe/Paris` or `America/New_York`). Blank uses the server's system time zone. |
+| `top.week-starts-on` | `monday` | First day of a calendar week (`monday` through `sunday`). |
 
-### Velocity synchronization (`proxy`)
-
-| Key | Default | Description |
-|---|---|---|
-| `proxy.enabled` | `true` | On Paper: accepts `links`, `server-links`, `party`, and party triggers from Velocity (requires modern Velocity forwarding in `config/paper-global.yml`). On Velocity: shares settings and relays vote parties to backend servers. |
-
----
-
-## `rewards.yml` reference
-
-`rewards.yml` is a YAML map of named reward rules evaluated against each player's 1-indexed all-time vote total (`n`).
+### XaliMenu Integration (`menu`) — Paper Only
 
 | Key | Default | Description |
 |---|---|---|
-| `after` | `1` | First all-time vote number where this rule can match. |
-| `every` | `1` | Repeat interval from `after`: matches when `n >= after` and `(n - after) % every == 0`. Values `< 1` are treated as `1`. |
-| `commands` | `[]` | Console commands to run. `{player}` is replaced with the voter's name. |
-| `vouchers` | `{}` | Map of `<voucher-id>: <amount>` for [XaliRedeem](https://github.com/Xalitoria/xali-redeem). Paper only; IDs must match `[a-z0-9_-]+`; amounts `<= 0` are ignored. |
-| `exclude` | `[]` | List of other rule names. If any listed rule also matches on the same vote, this rule is skipped. |
+| `menu.enabled` | `true` | Opens [XaliMenu](https://wiki.xalitoria.com/xali-menu/) GUIs for `/vote` and `/vote top` when XaliMenu is installed. Falls back to chat when disabled or missing. |
+| `menu.name` | `xalivote:vote` | Menu ID opened by `/vote` and `/vote menu`. |
+| `menu.top` | `xalivote:top` | Menu ID opened by `/vote top` (without a period or page number). |
+| `menu.write-menus` | `true` | Writes missing default menus (`vote.conf`, `top.conf`) into `plugins/XaliVote/menus/` on startup and reload. Never overwrites existing files. |
 
-Default file written on first start (empty commands so nothing executes until configured):
+### Velocity Sync (`proxy`)
+
+| Key | Default | Description |
+|---|---|---|
+| `proxy.enabled` | `true` | On Paper: receives `links`, `server-links`, `party`, and vote party triggers from Velocity (requires modern Velocity forwarding in `config/paper-global.yml`). On Velocity: shares those settings and relays vote parties to backend servers. |
+
+## Rewards File Reference (`rewards.yml`)
+
+`rewards.yml` is a map of named reward rules at the top level of the file. Each rule is checked against the player's 1-based all-time vote total (`n`):
+
+| Key | Default | Description |
+|---|---|---|
+| `after` | `1` | First vote number where this rule can match. |
+| `every` | `1` | How often it repeats starting from `after` (values under `1` count as `1`). |
+| `commands` | `[]` | Console commands to run. `{player}` is replaced with the voter's username. |
+| `vouchers` | `{}` | Map of `<voucher-id>: <amount>` for [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) (Paper only; lowercase letters, digits, `_`, `-`; amounts `<= 0` are ignored). |
+| `exclude` | `[]` | Other rule names that override this one. If any listed rule also matches on the same vote, this rule is skipped. |
+
+Default file generated on first start (empty commands so nothing executes until you add rewards):
 
 **File:** `plugins/XaliVote/rewards.yml`
 ```yaml
@@ -266,16 +266,16 @@ milestone:
   exclude: []
 ```
 
-See [Rewards and Parties](Rewards-and-Parties) for reward recipes and a stacking walkthrough.
+See [Rewards and Parties](Rewards-and-Parties) for complete reward recipes and a vote-by-vote walkthrough.
 
----
+## Messages File Reference (`messages.yml`) — Paper Only
 
-## `messages.yml` reference — Paper only
-
-`messages.yml` defines player-facing messages on Paper using kebab-case keys. Legacy `&` codes, hex gradients (`{#a0a>}...{#fff<}`), and MiniMessage tags (including `<click:run_command:'...'>`) are supported. Setting optional lines (`links-footer`, `top-yours`, `top-footer`, `party-footer`) to `""` omits them.
+`messages.yml` controls every chat message on Paper using kebab-case keys. You can use legacy `&` codes, hex gradients (`{#a0a>}...{#fff<}`), and MiniMessage tags like `<click:run_command:'...'>`. Set optional lines (`links-footer`, `top-yours`, `top-footer`, `party-footer`) to `""` to hide them.
 
 > [!NOTE]
-> Untrusted values such as player names are inserted via `SafeFiller` and are never parsed as formatting or MiniMessage tags. See [Placeholders](Placeholders#internal-message-placeholders-messagesyml) for per-template variables.
+> Player names and untrusted text are escaped automatically so players cannot inject colors or click actions. See [Placeholders](Placeholders#internal-message-placeholders) for every variable available in each message.
+
+### Vote Links Messages
 
 | Key | Default |
 |---|---|
@@ -286,26 +286,35 @@ See [Rewards and Parties](Rewards-and-Parties) for reward recipes and a stacking
 | `links-footer` | `""` |
 | `no-links` | `There is nowhere to vote yet.` |
 | `link-opened` | `&aOpen it here: &f{url}` |
+
+### Leaderboard and Period Messages
+
+| Key | Default |
+|---|---|
 | `top-header` | `{#a0a>}&lXALI{#fff<}&f&lVOTE &7> &dTop voters` |
 | `top-header-period` | `{#a0a>}&lXALI{#fff<}&f&lVOTE &7> &dTop voters, {period}` |
-| `period-day` | `today` |
-| `period-week` | `this week` |
-| `period-month` | `this month` |
-| `period-year` | `this year` |
-| `period-rolling-day` | `in the last 24 hours` |
-| `period-rolling-week` | `in the last 7 days` |
-| `period-rolling-month` | `in the last 30 days` |
-| `period-rolling-year` | `in the last 365 days` |
-| `period-all` | `of all time` |
 | `top-line` | `&d#{position} &f{name} &7- {votes\|number} {votes\|plural:vote,votes}` |
 | `top-empty` | `Nobody has voted yet.` |
 | `top-yours` | `""` |
 | `top-footer` | `""` |
+| `period-day` / `period-week` / `period-month` / `period-year` | `today`, `this week`, `this month`, `this year` |
+| `period-rolling-day` / `period-rolling-week` / `period-rolling-month` / `period-rolling-year` | `in the last 24 hours`, `in the last 7 days`, `in the last 30 days`, `in the last 365 days` |
+| `period-all` | `of all time` |
+
+### Vote Stats and Vote Party Messages
+
+| Key | Default |
+|---|---|
 | `votes` | `&f{name} &7has voted &f{votes\|number} &7{votes\|plural:time,times}.` |
 | `party-header` | `{#a0a>}&lXALI{#fff<}&f&lVOTE &7> &dVote party` |
 | `party-progress` | `&7{progress\|number} of {votes\|number} votes counted, &f{remaining\|number} &7to go. Parties so far: &f{parties\|number}.` |
 | `party-footer` | `""` |
 | `party-off` | `There is no vote party on this server.` |
+
+### Menus, Admin, and Error Messages
+
+| Key | Default |
+|---|---|
 | `no-menu` | `There is no menu, so here is the list instead.` |
 | `menus-reset` | `Reset to the shipped version: {menus}. A file that was there is kept beside it as .conf.bak.` |
 | `menus-current` | `Nothing to reset: that is already the shipped version.` |
@@ -318,9 +327,11 @@ See [Rewards and Parties](Rewards-and-Parties) for reward recipes and a stacking
 | `reloaded` | `Configuration reloaded: {links\|number} {links\|plural:link,links}, party {party}, proxy {proxy}.` |
 | `reload-failed` | `The configuration was not reloaded: {error}` |
 
-### Clickable pagination in `top-footer`
+### Clickable Pagination Example
 
-**File:** `plugins/XaliVote/messages.yml`
+Add clickable page buttons and your own rank at the bottom of `/vote top`:
+
+**File:** `plugins/XaliVote/messages.yml` (excerpt)
 ```yaml
 top-yours: "&7Your rank: &d#{position} &7with &f{votes|number} &7{votes|plural:vote,votes}"
 top-footer: "<click:run_command:'/{command} {previous_page}'>&d« Prev</click> &7Page &f{current_page}&7/&f{last_page} <click:run_command:'/{command} {next_page}'>&dNext »</click>"

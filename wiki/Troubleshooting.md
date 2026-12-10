@@ -1,74 +1,81 @@
 # Troubleshooting
 
-## NuVotifier votes are not triggering
+Common issues with XaliVote and clear ways to solve them.
 
-**Problem:** Sending a vote produces no rewards, no count increment, or no log output.
+## NuVotifier and Webhooks
 
-* NuVotifier did not load before XaliVote, or XaliVote disabled itself on a config/database error.
-* Firewall or NuVotifier configuration blocks TCP port `8192`.
-* Paper's HTTP webhook shares port `8192` with NuVotifier and fails to bind (`The webhook could not listen on port 8192`).
-* The username fails `^[.*+~!-]?[A-Za-z0-9_]{3,24}$` (`Ignored a vote from <service> for a name no player can have`).
+### NuVotifier Votes Do Not Trigger Rewards
 
-**Fix:**
+**Why this happens:** Common causes include:
 
-1. Confirm `Votifier` (Paper) or `nuvotifier` (Velocity) loaded before XaliVote and XaliVote enabled without errors.
-2. Run `/testvote Steve test` in console. If NuVotifier logs nothing, check firewall rules and NuVotifier's `config.yml`.
-3. If Paper's HTTP webhook is enabled, assign a separate port:
+- NuVotifier failed to load before XaliVote, or XaliVote disabled itself on a config or database error.
+- Your firewall is blocking port `8192`, or Paper's HTTP webhook tried to use the same port (`The webhook could not listen on 0.0.0.0:8192 (...)`).
+- The voter's username failed validation (must be 3–24 letters, numbers, or underscores, with an optional Bedrock prefix).
+
+**How to fix it:**
+
+1. Confirm NuVotifier loaded before XaliVote and XaliVote enabled cleanly with no startup errors.
+2. Run `/testvote Steve test` in the console. If NuVotifier logs nothing, check your firewall and NuVotifier's `config.yml`.
+3. If Paper's HTTP webhook is turned on, pick a different port (and bind `127.0.0.1` if running behind a reverse proxy):
 
    **File:** `plugins/XaliVote/config.yml`
    ```yaml
    webhook:
      enabled: true
+     host: "127.0.0.1"
      port: 8193
      secret: "change-me-to-a-long-random-secret"
    ```
-4. Test with a valid 3–24 character Minecraft username.
 
----
+4. Always test with a valid 3–24 character Minecraft username.
 
-## HTTP webhook returns 401, 400, 413, or does not start
+### HTTP Webhook Returns `401`, `400`, `408`, `413`, or Refuses to Start
 
-**Problem:** Requests to `POST /vote` are rejected or the listener fails to start.
+**Why this happens:**
 
-* `webhook.secret` is empty (the webhook refuses to start and fails closed with `401 Unauthorized`).
-* Secret header (`Authorization: Bearer` / `X-Webhook-Secret`) and JSON `"secret"` do not match `webhook.secret` (when both are sent, both must match).
-* `400 Bad Request`: invalid JSON, blank `username`/`serviceName`, or field limits exceeded (`username` ≤ 32, `serviceName` ≤ 64, `address` ≤ 128).
-* `413 Payload Too Large`: body exceeds 16 KiB (`16384` bytes).
+- **`webhook.secret` is empty:** XaliVote never starts the HTTP server at all, so callers get "connection refused" instead of `401 Unauthorized`.
+- **Secret mismatch (`401 Unauthorized`):** The header (`Authorization: Bearer` or `X-Webhook-Secret`) or JSON `"secret"` does not match `webhook.secret`. If both headers (or a header and non-empty JSON `"secret"`) are sent, all of them must match, and only `Authorization: Bearer` trims extra spaces.
+- **Invalid request (`400 Bad Request`):** Malformed JSON, blank `username` or `serviceName`, or field limits exceeded (`username` max 32, `serviceName` max 64, `address` max 128).
+- **Slow client (`408 Request Timeout`):** The sender took longer than **10 seconds** to finish transmitting the request body.
+- **Body too large (`413 Payload Too Large`):** The JSON payload exceeded 16 KiB (`16,384` bytes).
 
-**Fix:**
+**How to fix it:**
 
-1. Configure a non-blank secret in `plugins/XaliVote/config.yml` and run `/vote reload`:
+1. Set a strong, non-empty `webhook.secret` (and `webhook.host: "127.0.0.1"` if behind Nginx or Caddy), then run `/vote reload`:
 
    **File:** `plugins/XaliVote/config.yml`
    ```yaml
    webhook:
      enabled: true
+     host: "127.0.0.1"
      port: 8193
      secret: "my-super-secret-token"
    ```
-2. Verify with `curl`:
 
-   ```console
-   user $ curl -i -X POST http://127.0.0.1:8193/vote \
-            -H 'Content-Type: application/json' \
-            -H 'Authorization: Bearer my-super-secret-token' \
-            -d '{"username":"Steve","serviceName":"test"}'
+2. Send a quick test request with `curl`:
+
+   ```bash
+   curl -i -X POST http://127.0.0.1:8193/vote \
+     -H 'Content-Type: application/json' \
+     -H 'Authorization: Bearer my-super-secret-token' \
+     -d '{"username":"Steve","serviceName":"test"}'
    ```
-   Expected response: `HTTP/1.1 200 OK`. See [HTTP webhook voting](Rewards-and-Parties#http-webhook-voting-paper-only).
 
----
+   You should get `HTTP/1.1 200 OK`. See [HTTP Webhook Voting](Rewards-and-Parties#http-webhook-voting-paper-only).
 
-## Offline votes are not delivered on join
+## Offline Rewards and Duplicate Votes
 
-**Problem:** Votes were recorded while offline (or on Velocity), but no rewards run when the player joins a backend server.
+### Offline Votes Are Not Delivered When Players Join
 
-* The default `rewards.yml` has empty `commands: []` and `vouchers: {}`. Nodes with no rewards are treated as rewardless and leave `<prefix>votes` untouched.
-* Nodes point to different databases, use different `table-prefix` values, or still use local SQLite (`vote.db`).
-* A rule defines only `vouchers`, but XaliRedeem is absent or the voucher ID violates `[a-z0-9_-]+`.
+**Why this happens:**
 
-**Fix:**
+- The default `rewards.yml` leaves `commands: []` and `vouchers: {}` empty, so the server treats itself as rewardless and leaves queued votes alone.
+- Velocity and backend servers point to different databases, use different `table-prefix` values, or still use local SQLite (`vote.db`).
+- `rewards.yml` only contains `vouchers` (no `commands`), and either the server is Velocity or [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) is not installed (or the voucher ID is invalid / amount is `<= 0`). XaliVote leaves those votes queued until the player joins a server with XaliRedeem. *(If a rule has both `commands` and `vouchers`, the command still runs and only the voucher is skipped.)*
 
-1. Add at least one command or valid voucher to the gameplay server's `rewards.yml` and run `/vote reload`:
+**How to fix it:**
+
+1. Add at least one command or valid voucher to your gameplay server's `rewards.yml` (at the top level — not under a `rules:` key) and run `/vote reload`:
 
    **File:** `plugins/XaliVote/rewards.yml`
    ```yaml
@@ -80,87 +87,78 @@
      vouchers: {}
      exclude: []
    ```
-2. Confirm Velocity and every Paper server share the same MariaDB/MySQL database and `database.table-prefix`.
-3. Check startup logs for `rewards.yml gives vouchers in ...` or `Voucher '<id>' ... is not a name XaliRedeem can have`.
 
----
+2. Verify Velocity and every Paper server share the exact same MariaDB or MySQL database and `database.table-prefix`.
+3. Check the console log for any XaliRedeem voucher warnings.
 
-## Velocity synchronization is not working
+### Votes or Vote Party Progress Count Twice
 
-**Problem:** Links, Server Links, or vote parties configured on Velocity do not reach backend Paper servers.
+**Why this happens:** NuVotifier is delivering the same vote to both `xali-vote-velocity` and `xali-vote-paper`, so both plugins count it.
 
-* Modern Velocity forwarding is missing or changed in `config/paper-global.yml` without a full Paper restart (Paper reads `paper-global.yml` once at startup).
-* `VELOCITY_FORWARDING_SECRET` / `forwarding.secret` on Velocity does not match `proxies.velocity.secret` on Paper byte-for-byte.
-* `proxy.enabled` is `false` on Velocity or Paper.
-* No player is connected to the backend server (`xalivote:main` frames require a player connection).
-* Host clocks differ by more than 60 seconds (`60,000` ms max skew).
-* Settings exceed `30,000` bytes or `40` links (`The settings are too big to share with the servers`).
+**How to fix it:** Only receive each NuVotifier vote on one tier. For the recommended Velocity layout:
 
-**Fix:**
-
-1. Verify `proxies.velocity.enabled: true` and matching `secret` in `config/paper-global.yml`, then restart Paper. Confirm `Velocity forwarding found` on Paper and `Sharing the links and the party with the servers on xalivote:main` on Velocity.
-2. Set `proxy.enabled: true` on both Velocity and Paper.
-3. Join the backend server (or run `/xalivotev reload` while a player is online). Paper caches received settings in `plugins/XaliVote/proxy-settings.dat`.
-4. Enable NTP (`chronyd` or `systemd-timesyncd`) on all hosts.
-5. Shorten `links` (max 40) or `party` command lists if the size limit warning appears.
-6. If `xali-vote-velocity` was removed and Paper still shows old settings, delete `plugins/XaliVote/proxy-settings.dat` or set `proxy.enabled: false`.
-
----
-
-## Duplicate votes or doubled vote party counts
-
-**Problem:** Every vote increments `<prefix>vote_counts`, `<prefix>vote_log`, and `<prefix>vote_party` twice.
-
-NuVotifier delivers `VotifierEvent` to both `xali-vote-velocity` and `xali-vote-paper` for the same vote.
-
-**Fix:**
-
-Receive NuVotifier votes on one tier only. For the standard Velocity layout:
-
-1. Disable NuVotifier forwarding on Velocity (`forwarding.method: none` in NuVotifier's Velocity config).
-2. Leave Velocity's `plugins/xalivote/rewards.yml` empty so Velocity queues votes into the shared MariaDB/MySQL database.
-3. Let Paper gameplay servers claim queued votes on join.
+1. Turn off NuVotifier forwarding on Velocity (`forwarding.method: none` in NuVotifier's Velocity config).
+2. Leave Velocity's `plugins/xalivote/rewards.yml` empty so Velocity queues votes into the shared database.
+3. Let backend Paper gameplay servers claim queued votes when players join.
 
 See [Network Setup](Network-Setup#choosing-where-nuvotifier-receives-votes).
 
----
+## Velocity Sync
 
-## Leaderboard time zone, midnight resets, or blank placeholders
+### Links, Server Links, or Vote Parties Do Not Sync from Velocity
 
-**Problem:** Calendar leaderboards are empty after midnight, roll over at the wrong hour/day, show delayed cross-server totals, or return `""` for `%xvote_votes_<period>%`.
+**Why this happens:**
 
-* At midnight in `top.time-zone`, yesterday's `Snapshot` expires immediately and remains empty until the `nextBoundary + 1s` refresh completes and new votes arrive.
-* `top.time-zone` is empty (defaults to JVM time zone) or `top.week-starts-on` differs from the expected week start. DST transitions produce 23h or 25h days by design.
-* `%xvote_votes_<period>%` and offline `%xvote_votes%` run an asynchronous SQL lookup on cold cache (returning `""` once, then serving cached values refreshed every 30s).
-* Cross-server votes appear in Paper's in-memory board on the next `top.refresh` cycle (default `1m`).
+- Modern Velocity forwarding is missing or edited in `config/paper-global.yml` without restarting Paper (Paper reads `paper-global.yml` only on startup).
+- Velocity's forwarding secret (`VELOCITY_FORWARDING_SECRET` or `forwarding.secret`) does not match `proxies.velocity.secret` on Paper.
+- `proxy.enabled` is set to `false` on Velocity or Paper.
+- Nobody is online on the backend server (plugin messages wait until a player joins).
+- Server clocks are more than 60 seconds apart, causing signed sync messages to be rejected.
+- Too many vote links (over 40) or huge command lists pushed the sync packet over 30,000 bytes.
 
-**Fix:**
+**How to fix it:**
 
-Configure `top` explicitly in `plugins/XaliVote/config.yml` and run `/vote reload`:
+1. Confirm `proxies.velocity.enabled: true` and matching `secret` in `config/paper-global.yml`, then restart Paper. Look for `Velocity forwarding found` on Paper and `Sharing the links and the party with the servers on xalivote:main` on Velocity.
+2. Confirm `proxy.enabled: true` on both Velocity and Paper.
+3. Join the backend server (or run `/xalivotev reload` while someone is online). Paper saves synced settings to `plugins/XaliVote/proxy-settings.dat`.
+4. Sync all host clocks with NTP (automatic network time sync, such as Linux's `chronyd` or `systemd-timesyncd` service).
+5. Trim `links` (maximum 40) or party commands if you see the size-limit warning.
+6. If you removed `xali-vote-velocity` and Paper still shows old links, delete `plugins/XaliVote/proxy-settings.dat` or set `proxy.enabled: false`.
+
+## Leaderboards and Placeholders
+
+### Leaderboards Reset at the Wrong Time or Placeholders Return Blank
+
+**Why this happens:**
+
+- Right after midnight in `top.time-zone`, yesterday's board clears immediately and stays empty until new votes arrive.
+- A blank `top.time-zone` uses the host machine's default time zone (often `UTC`), or `top.week-starts-on` (default `monday`) differs from what you want.
+- `%xvote_votes_<period>%` and offline `%xvote_votes%` fetch in the background the first time they are requested, returning `""` briefly before showing cached results (refreshed every 30s).
+- Votes counted on other servers show up on Paper's leaderboard at the next `top.refresh` interval (default `1m`).
+
+**How to fix it:** Set `top` directly in `plugins/XaliVote/config.yml` and run `/vote reload`:
 
 **File:** `plugins/XaliVote/config.yml`
 ```yaml
 top:
   size: 10
   per-page: 10
-  refresh: "30s"               # Minimum 5s
+  refresh: "30s"                 # Minimum 5s (shorter values clamp up to 5s)
   time-zone: "America/New_York"
-  week-starts-on: "sunday"     # Default: monday (ISO 8601)
+  week-starts-on: "sunday"
 ```
 
----
+## Database and Menus
 
-## Database errors on startup
+### Database Startup Error or Ignored Config Keys
 
-**Problem:** XaliVote fails to connect, throws an `INFORMATION_SCHEMA` error on MariaDB, ignores database settings after an upgrade, or rejects `table-prefix`.
+**Why this happens:**
 
-* `database.type` is set to `mysql` against a MariaDB server (MySQL Connector/J cannot read MariaDB 11 metadata).
-* Legacy camelCase keys (`tablePrefix`, `useSsl`, `poolSize`) are ignored.
-* `database.table-prefix` contains characters outside `[A-Za-z0-9_]*`.
+- `database.type` is set to `mysql` on a MariaDB server (MariaDB 11 requires `mariadb`).
+- Old joined-word camelCase keys (`tablePrefix`, `useSsl`, `poolSize`) are ignored and fall back to defaults.
+- `database.table-prefix` contains symbols other than letters, digits, and underscores.
 
-**Fix:**
-
-Use `type: mariadb` (for MariaDB) and kebab-case keys, then restart:
+**How to fix it:** Use `type: mariadb` (for MariaDB) and hyphenated lowercase kebab-case keys, then restart the server:
 
 **File:** `plugins/XaliVote/config.yml`
 ```yaml
@@ -177,17 +175,13 @@ database:
     pool-size: 4
 ```
 
----
+### Warnings About Old XaliMenu Files
 
-## XaliMenu legacy menu warnings
+**Why this happens:** Earlier versions of XaliVote placed menus inside `plugins/XaliMenu/menus/` (`vote.conf` and `votetop.conf`). Current versions keep default menus in `plugins/XaliVote/menus/` under `xalivote:vote` and `xalivote:top`.
 
-**Problem:** Startup logs warn about leftover `plugins/XaliMenu/menus/vote.conf` or `votetop.conf` files (or old `layout`/`legend` syntax).
+**How to fix it:**
 
-Earlier versions wrote menus into `plugins/XaliMenu/menus/`. Current versions write shipped menus to `plugins/XaliVote/menus/` under namespace `xalivote` (`xalivote:vote` and `xalivote:top`).
-
-**Fix:**
-
-1. Point `config.yml` at the namespaced menu IDs:
+1. Update `menu` in `plugins/XaliVote/config.yml` to use the namespaced menu IDs:
 
    **File:** `plugins/XaliVote/config.yml`
    ```yaml
@@ -197,5 +191,6 @@ Earlier versions wrote menus into `plugins/XaliMenu/menus/`. Current versions wr
      top: "xalivote:top"
      write-menus: true
    ```
-2. Delete `plugins/XaliMenu/menus/vote.conf` and `plugins/XaliMenu/menus/votetop.conf`.
-3. Run `/vote reload` (or `/vote admin menus reset` to restore the shipped `vote` and `top` menus).
+
+2. Delete the old `plugins/XaliMenu/menus/vote.conf` and `plugins/XaliMenu/menus/votetop.conf` files.
+3. Run `/vote reload` (or `/vote admin menus reset` to restore the default menus).

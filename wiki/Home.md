@@ -1,69 +1,100 @@
 # XaliVote
 
-XaliVote is a vote rewards, vote party, and leaderboard plugin for Paper, Folia, and Velocity. It receives votes from NuVotifier (and an optional HTTP webhook on Paper), runs reward commands or [XaliRedeem](https://github.com/Xalitoria/xali-redeem) vouchers, queues offline votes in SQL until the player joins, runs cross-server vote parties, tracks time-bounded leaderboards without resetting history, and displays vote links in chat, [XaliMenu](https://github.com/Xalitoria/xali-menu) GUIs, and Minecraft's Server Links screen.
+**XaliVote** handles vote rewards, vote parties, vote links, and leaderboards on **Paper**, **Folia**, and **Velocity**. It listens for votes from NuVotifier (plus an optional HTTP webhook on Paper) and runs reward commands or [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) vouchers. Offline votes wait safely until players join, parties fire across your whole network, and vote links appear in chat, [XaliMenu](https://wiki.xalitoria.com/xali-menu/) GUIs, and Minecraft's Server Links menu.
 
-## Overview
+## Features
 
-* **Online and offline delivery**: Online players receive rewards immediately. Offline votes—and votes received on nodes with empty `rewards.yml` (such as a Velocity proxy or lobby)—are stored in SQL and claimed oldest-first when the player joins a rewarding server.
-* **Cumulative reward rules**: `rewards.yml` matches each player's all-time vote count against `after`, `every`, and `exclude` rules to run console commands and optional [XaliRedeem](https://github.com/Xalitoria/xali-redeem) vouchers.
-* **Atomic vote parties**: Valid votes increment a shared `<prefix>vote_party` row. Guarded SQL updates ensure each party triggers once across a network, and signed Velocity plugin messages notify backend servers to reward online players.
-* **Non-resetting leaderboards**: Counted votes are appended to `<prefix>vote_log` with a UTC millisecond timestamp. Calendar (`day`, `week`, `month`, `year`) and rolling (`rolling_day`, `rolling_week`, `rolling_month`, `rolling_year`) boards are queried from that log using a configured time zone and week start day.
-* **Vote links and menus**: Links appear in `/vote`, Minecraft's pause-menu Server Links screen, and [XaliMenu](https://github.com/Xalitoria/xali-menu) GUIs (`xalivote:vote` and `xalivote:top`).
-* **Signed Velocity sync**: On Velocity networks, the proxy distributes `links`, `server-links`, and `party` settings to Paper servers over HMAC-SHA256-signed `xalivote:main` messages using Velocity's forwarding secret.
-* **HTTP webhook (Paper)**: An optional embedded Ktor server accepts authenticated `POST /vote` JSON payloads for sites that do not support NuVotifier.
+- **Online and offline rewards** — Online players get rewards right away. Offline votes — and votes received on Velocity or a lobby with empty rewards — wait safely in the database and deliver oldest-first when the player joins a rewarding server.
+- **Flexible milestone rewards** — `rewards.yml` matches each player's all-time vote count using `after`, `every`, and `exclude` rules to run console commands and give [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) vouchers.
+- **Network-wide vote parties** — Every valid vote counts toward one shared party goal. Even across multiple servers, each party fires only once and rewards every online player on the network.
+- **No-reset leaderboards** — Every vote is logged with its exact time so daily, weekly, monthly, yearly, rolling, and all-time leaderboards update automatically in your chosen time zone without wiping history.
+- **Vote links everywhere** — Show your vote sites in `/vote`, Minecraft's pause-menu Server Links screen, and ready-made [XaliMenu](https://wiki.xalitoria.com/xali-menu/) GUIs (`xalivote:vote` and `xalivote:top`).
+- **Signed Velocity sync** — Manage your vote links, Server Links, and vote party settings once on Velocity and sync them automatically to every backend Paper/Folia server.
+- **Built-in HTTP webhook (Paper)** — Accepts password-checked HTTP requests (`POST /vote` in JSON format) from voting sites or custom tools that do not support NuVotifier.
 
-## Platform summary
+## Requirements
 
-| Component | Requirement | Notes |
+| Software | Required | Notes |
 |---|---|---|
-| [Paper](https://papermc.io/downloads/paper) / [Folia](https://papermc.io/software/folia) | 26.x (`api-version: 1.21`, Java 25) | `xali-vote-<version>-paper.jar`; Folia region-thread safe. |
-| [Velocity](https://papermc.io/downloads/velocity) | 4.x (Java 25) | `xali-vote-<version>-velocity.jar`; syncs `links`, `server-links`, and `party` settings and relays vote parties. |
-| [NuVotifier](https://modrinth.com/plugin/nuvotifier) | Required (Paper & Velocity) | Loads before XaliVote (`Votifier` on Paper, `nuvotifier` on Velocity). |
-| Database | SQLite (default), MariaDB, or MySQL | SQLite for a single server; MariaDB or MySQL for multi-server networks. |
-| [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Optional (Paper) | Registers `%xvote_...%` served from memory. |
-| [XaliMenu](https://wiki.xalitoria.com/xali-menu/) | Optional (Paper, `0.8.0+`) | Provides `/vote` and `/vote top` GUIs, `xalivote:links` / `xalivote:top` catalogs, and `xalivote:link` action. |
-| [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) | Optional (Paper) | Enables `vouchers` in `rewards.yml` and `%xvote_votes%` voucher conditions. |
-| XaliStaff | Optional (Velocity, `0.2.0+`) | Adds the `vote-spy` channel (`xalivote.admin`) and `{votes-*}` values for `modules.yml`. |
+| [Paper](https://papermc.io/downloads/paper) or [Folia](https://papermc.io/software/folia) 26.x (Java 25) | Yes | Runs `xali-vote-<version>-paper.jar` (Folia-safe). |
+| [Velocity](https://papermc.io/downloads/velocity) 4.x (Java 25) | Optional | Runs `xali-vote-<version>-velocity.jar` to sync `links`, `server-links`, and `party` settings and relay vote parties. |
+| [NuVotifier](https://modrinth.com/plugin/nuvotifier) | Yes (Paper & Velocity) | Receives votes and loads before XaliVote. |
+| Database | SQLite (default), MariaDB, or MySQL | Use SQLite on a single server, or shared MariaDB/MySQL across a network. |
+| [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Optional (Paper) | Adds `%xvote_...%` placeholders read directly from memory. |
+| [XaliMenu](https://wiki.xalitoria.com/xali-menu/) (`0.8.0+`) | Optional (Paper) | Adds `/vote` and `/vote top` GUIs, catalogs, and click actions. |
+| [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) | Optional (Paper) | Unlocks `vouchers` in `rewards.yml` and vote-count voucher requirements. |
+| XaliStaff (`0.2.0+`) | Optional (Velocity) | Adds the live `vote-spy` channel and `{votes-*}` values for `modules.yml`. |
 
-## Quick start
+## Quick Start
 
-1. Install **NuVotifier** and `xali-vote-<version>-paper.jar` in `plugins/`, then start the server once to generate `config.yml`, `rewards.yml`, and `messages.yml`.
-2. Add your vote sites in `config.yml` and reward rules in `rewards.yml`:
+1. Install **NuVotifier** and `xali-vote-<version>-paper.jar` in `plugins/`, then start the server once to create `config.yml`, `rewards.yml`, and `messages.yml`.
+2. Add your vote sites in `config.yml`:
 
-**File:** `plugins/XaliVote/rewards.yml`
-```yaml
-rules:
-  every_vote:
-    every: 1
-    commands:
-      - "eco give {player} 250"
-  fifth_bonus:
-    every: 5
-    commands:
-      - "xalicrates give {player} vote 1 virtual"
-```
+   **File:** `plugins/XaliVote/config.yml`
+   ```yaml
+   links:                         # Shown in /vote, XaliMenu, and Server Links
+     - name: "Minecraft Servers"
+       url: "https://example.com/vote"
+       description: "Vote once every 24 hours"
+     - name: "Top Servers"
+       url: "https://top.example.org/vote"
 
-3. Reload and run a test vote:
+   party:
+     enabled: true                # Trigger a vote party every 25 votes
+     votes: 25
+     commands:
+       - "give {player} diamond 2"
+     once:
+       - "say Vote party #{party}! Everyone online got 2 diamonds!"
+   ```
 
-```text
-/vote reload
-/testvote Steve test
-```
+3. Add your reward rules directly at the top level of `rewards.yml` (do not wrap them under a `rules:` key):
+
+   **File:** `plugins/XaliVote/rewards.yml`
+   ```yaml
+   every_vote:                    # Runs on every vote
+     after: 1
+     every: 1
+     commands:
+       - "eco give {player} 250"
+
+   fifth_bonus:                   # Extra reward on votes 5, 10, 15, ...
+     after: 5
+     every: 5
+     commands:
+       - "xalicrates give {player} vote 1 virtual"
+   ```
+
+4. Reload XaliVote and send a test vote:
+
+   ```text
+   /vote reload
+   /testvote Steve test
+   /vote links
+   ```
+
+   **What you see in-game for `/vote links`:**
+
+   ```text
+   XALIVOTE > Vote for the server, every site counts:
+   » Minecraft Servers - Vote once every 24 hours
+   » Top Servers
+   ```
 
 > [!TIP]
-> For multi-server Velocity setups, install `xali-vote-<version>-velocity.jar` on the proxy, point every node at the same MariaDB or MySQL database, and configure `links`, `server-links`, and `party` in `plugins/xalivote/config.yml`. See [Network Setup](Network-Setup).
+> Running Velocity? Install `xali-vote-<version>-velocity.jar` on the proxy, point every server at one shared MariaDB or MySQL database, and set up `links`, `server-links`, and `party` in `plugins/xalivote/config.yml`. See [Network Setup](Network-Setup).
 
 ## Documentation
 
 | Page | Contents |
 |---|---|
-| [Installation](Installation) | Requirements, standalone and Velocity installation, database setup, building from source, and removal. |
-| [Configuration](Configuration) | Example configs and key reference for `config.yml`, `rewards.yml`, `messages.yml`, and Velocity files. |
-| [Rewards and Parties](Rewards-and-Parties) | Reward stacking (`after`, `every`, `exclude`), XaliRedeem vouchers, offline queuing, vote parties, HTTP webhooks, and leaderboards. |
-| [Network Setup](Network-Setup) | Velocity sync, `xalivote:main` protocol, shared database layout, rewardless proxy/lobby queuing, and XaliStaff integration. |
-| [Commands and Permissions](Commands-and-Permissions) | Paper (`/xalivote` / `/vote`) and Velocity (`/xalivotev`) commands, usage examples, permissions, and LuckPerms setup. |
-| [Placeholders](Placeholders) | `%xvote_...%` PlaceholderAPI tags with config examples, `messages.yml` variables, XaliMenu catalogs, and XaliStaff values. |
-| [Troubleshooting](Troubleshooting) | Problem/Fix entries for NuVotifier, webhooks, offline queues, Velocity sync, duplicate votes, time zones, databases, and legacy menus. |
+| [Installation](Installation) | Requirements, Paper and Velocity setup, database setup, building from source, and uninstalling. |
+| [Configuration](Configuration) | Starter configs and full key guides for `config.yml`, `rewards.yml`, `messages.yml`, and Velocity files. |
+| [Rewards and Parties](Rewards-and-Parties) | Reward stacking (`after`, `every`, `exclude`), XaliRedeem vouchers, offline queues, vote parties, webhooks, and leaderboards. |
+| [Network Setup](Network-Setup) | Velocity sync, signed relay security, shared database setup, rewardless lobby queuing, and XaliStaff integration. |
+| [Commands and Permissions](Commands-and-Permissions) | Paper (`/vote`) and Velocity (`/xalivotev`) commands, examples, permissions, and LuckPerms setup. |
+| [Placeholders](Placeholders) | Scoreboard, hologram, chat, XaliMenu, and XaliStaff examples, plus every `%xvote_...%` and message placeholder. |
+| [Troubleshooting](Troubleshooting) | Clear causes and fixes for NuVotifier, webhooks, offline queues, Velocity sync, duplicate votes, time zones, and menus. |
 
 ## External Resources
 
