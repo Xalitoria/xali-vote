@@ -16,13 +16,13 @@ XaliVote is a vote rewards, vote party, and leaderboard plugin for Paper, Folia,
 
 | Component | Requirement | Notes |
 |---|---|---|
-| Paper / Folia | 26.x (`api-version: 1.21`, Java 25) | `xali-vote-<version>-paper.jar`; Folia region-thread safe. |
-| Velocity | 4.x (Java 25) | `xali-vote-<version>-velocity.jar`; syncs `links`, `server-links`, and `party` settings and relays vote parties. |
-| NuVotifier | Required (Paper & Velocity) | Loads before XaliVote (`Votifier` on Paper, `nuvotifier` on Velocity). |
+| [Paper](https://papermc.io/downloads/paper) / [Folia](https://papermc.io/software/folia) | 26.x (`api-version: 1.21`, Java 25) | `xali-vote-<version>-paper.jar`; Folia region-thread safe. |
+| [Velocity](https://papermc.io/downloads/velocity) | 4.x (Java 25) | `xali-vote-<version>-velocity.jar`; syncs `links`, `server-links`, and `party` settings and relays vote parties. |
+| [NuVotifier](https://modrinth.com/plugin/nuvotifier) | Required (Paper & Velocity) | Loads before XaliVote (`Votifier` on Paper, `nuvotifier` on Velocity). |
 | Database | SQLite (default), MariaDB, or MySQL | SQLite for a single server; MariaDB or MySQL for multi-server networks. |
-| PlaceholderAPI | Optional (Paper) | Registers `%xvote_...%` served from memory. |
-| XaliMenu | Optional (Paper, `0.8.0+`) | Provides `/vote` and `/vote top` GUIs, `xalivote:links` / `xalivote:top` catalogs, and `xalivote:link` action. |
-| XaliRedeem | Optional (Paper) | Enables `vouchers` in `rewards.yml` and `%xvote_votes%` voucher conditions. |
+| [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Optional (Paper) | Registers `%xvote_...%` served from memory. |
+| [XaliMenu](https://wiki.xalitoria.com/xali-menu/) | Optional (Paper, `0.8.0+`) | Provides `/vote` and `/vote top` GUIs, `xalivote:links` / `xalivote:top` catalogs, and `xalivote:link` action. |
+| [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) | Optional (Paper) | Enables `vouchers` in `rewards.yml` and `%xvote_votes%` voucher conditions. |
 | XaliStaff | Optional (Velocity, `0.2.0+`) | Adds the `vote-spy` channel (`xalivote.admin`) and `{votes-*}` values for `modules.yml`. |
 
 ## Quick start
@@ -64,3 +64,8 @@ rules:
 | [Commands and Permissions](Commands-and-Permissions) | Paper (`/xalivote` / `/vote`) and Velocity (`/xalivotev`) commands, usage examples, permissions, and LuckPerms setup. |
 | [Placeholders](Placeholders) | `%xvote_...%` PlaceholderAPI tags with config examples, `messages.yml` variables, XaliMenu catalogs, and XaliStaff values. |
 | [Troubleshooting](Troubleshooting) | Problem/Fix entries for NuVotifier, webhooks, offline queues, Velocity sync, duplicate votes, time zones, databases, and legacy menus. |
+
+## External Resources
+
+- **GitHub**: [Xalitoria/xali-vote](https://github.com/Xalitoria/xali-vote) ([Releases](https://github.com/Xalitoria/xali-vote/releases), [Issues](https://github.com/Xalitoria/xali-vote/issues), [License](https://github.com/Xalitoria/xali-vote/blob/main/LICENSE))
+- **Documentation**: [PaperMC Docs](https://docs.papermc.io/paper/), [Velocity Docs](https://docs.papermc.io/velocity/), [NuVotifier](https://modrinth.com/plugin/nuvotifier), [PlaceholderAPI Wiki](https://wiki.placeholderapi.com/)

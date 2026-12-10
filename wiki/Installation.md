@@ -12,13 +12,13 @@ XaliVote provides two platform jars:
 
 | Software | Scope | Required | Purpose |
 |---|---|---|---|
-| Java 25 | Paper, Folia, Velocity | Yes | Required JVM for Paper/Folia 26.x and Xali plugins. |
+| Java 25 | [Paper](https://papermc.io/downloads/paper), [Folia](https://papermc.io/software/folia), [Velocity](https://papermc.io/downloads/velocity) | Yes | Required JVM for Paper/Folia 26.x and Xali plugins. |
 | Paper or Folia 26.x | Backend server | Yes (Paper jar) | Server platform (`api-version: 1.21`, `folia-supported: true`). |
 | Velocity 4.x | Proxy | Optional | Required only for the Velocity jar. |
-| NuVotifier (or VotifierPlus) | Paper / Velocity | Yes | Receives Votifier votes (`Votifier` on Paper, `nuvotifier` on Velocity); loads before XaliVote. |
-| PlaceholderAPI | Paper | No | Registers `%xvote_...%` placeholders. |
-| XaliMenu (`0.8.0+`) | Paper | No | Powers `/vote` and `/vote top` GUIs and `xalivote:` catalogs/actions. Requires PlaceholderAPI. |
-| XaliRedeem | Paper | No | Enables `vouchers` in `rewards.yml` via `/xaliredeem admin give`. |
+| [NuVotifier](https://modrinth.com/plugin/nuvotifier) (or VotifierPlus) | Paper / Velocity | Yes | Receives Votifier votes (`Votifier` on Paper, `nuvotifier` on Velocity); loads before XaliVote. |
+| [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Paper | No | Registers `%xvote_...%` placeholders. |
+| [XaliMenu](https://wiki.xalitoria.com/xali-menu/) (`0.8.0+`) | Paper | No | Powers `/vote` and `/vote top` GUIs and `xalivote:` catalogs/actions. Requires PlaceholderAPI. |
+| [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) | Paper | No | Enables `vouchers` in `rewards.yml` via `/xaliredeem admin give`. |
 | XaliStaff (`0.2.0+`) | Velocity | No | Registers the `vote-spy` channel and `{votes-*}` values in `modules.yml`. |
 
 ## Single-server installation (Paper / Folia)
