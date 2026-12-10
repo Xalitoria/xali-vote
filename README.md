@@ -434,3 +434,7 @@ link was not run on a proxy; its messages and the secret are tested, and the res
 ## External resources
 
 - [NuVotifier](https://github.com/NuVotifier/NuVotifier) — the vote receiver
+
+## License
+
+Copyright (C) 2026 Xalitoria. Licensed under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`), see [`LICENSE`](LICENSE).
