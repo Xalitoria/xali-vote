@@ -2,57 +2,119 @@
 
 XaliVote provides placeholders in four contexts:
 
-1. **PlaceholderAPI (`%xvote_...%`)** on Paper/Folia
-2. **Internal message templates (`messages.yml`)** via `SafeFiller` on Paper/Folia
-3. **XaliMenu catalogs and actions (`xalivote:*`)** on Paper/Folia
-4. **XaliStaff module values (`{votes-*}`)** on Velocity
+1. PlaceholderAPI (`%xvote_...%`) on Paper/Folia
+2. Message templates (`messages.yml`) via `SafeFiller` on Paper/Folia
+3. XaliMenu catalogs and actions (`xalivote:*`) on Paper/Folia
+4. XaliStaff module values (`{votes-*}`) on Velocity
 
 ---
 
 ## PlaceholderAPI (`%xvote_...%`)
 
-When **PlaceholderAPI** is installed on Paper/Folia, XaliVote registers a persistent expansion with identifier **`xvote`**.
+When PlaceholderAPI is installed on Paper/Folia, XaliVote registers a persistent expansion with identifier `xvote`.
 
 > [!NOTE]
-> Every `%xvote_...%` placeholder answers **from memory** (never blocking the main/region thread on SQL), making them safe for scoreboards, tab lists, holograms, and XaliMenu updates.
+> All `%xvote_...%` placeholders read from memory without blocking the main or region thread on SQL.
 >
-> * Online player all-time totals (`%xvote_votes%`) are loaded on join, updated immediately on local votes, and refreshed every `top.refresh`.
-> * Offline player totals and per-player period counts (`%xvote_votes_<period>%`) use an asynchronous `OfflineCache`: the first request triggers a background database query (returning `""` until it completes), cached values refresh when older than **30 seconds**, and entries unused for **10 minutes** are evicted.
+> * Online all-time totals (`%xvote_votes%`) load on join, update immediately on local votes, and refresh every `top.refresh`.
+> * Offline totals and per-player timed totals (`%xvote_votes_<period>%`) use an asynchronous `OfflineCache`: the first request triggers a background SQL query (returning `""` briefly), entries refresh after 30 seconds, and unused entries evict after 10 minutes.
 
-### Player Placeholders
+### Player placeholders
 
-| Placeholder | Returns | Notes |
+| Placeholder | Returns | Sample output |
 |---|---|---|
-| `%xvote_votes%` | Player's all-time vote count | Returns `0` if no player context or never voted; `""` briefly on cold cache for an offline player. |
-| `%xvote_votes_<period>%` | Player's votes in `<period>` | Example: `%xvote_votes_week%`, `%xvote_votes_rolling_month%`. Async cached (up to 30s behind). |
-| `%xvote_position%` | Player's all-time leaderboard rank (`1`..`top.size`) | Returns `""` if the player is not within the top `top.size` places. |
-| `%xvote_position_<period>%` | Player's leaderboard rank in `<period>` | Example: `%xvote_position_day%`, `%xvote_position_rolling_week%`. Returns `""` outside `top.size`. |
+| `%xvote_votes%` | All-time vote count (`0` if never voted; `""` briefly on cold cache for offline players). | `42` |
+| `%xvote_votes_<period>%` | Votes in `<period>` (async cached, up to 30s behind). | `12` |
+| `%xvote_position%` | All-time rank (`1`..`top.size`), or `""` if outside `top.size`. | `3` |
+| `%xvote_position_<period>%` | Rank in `<period>`, or `""` if outside `top.size`. | `1` |
 
-### Leaderboard Placeholders
+### Leaderboard placeholders
 
-| Placeholder | Returns | Notes |
+| Placeholder | Returns | Sample output |
 |---|---|---|
-| `%xvote_top_name_<n>%` | Username at all-time rank `<n>` (`1`-indexed) | Returns `""` if `<n>` exceeds available entries or `top.size`. |
-| `%xvote_top_votes_<n>%` | Vote count at all-time rank `<n>` | Returns `""` if `<n>` exceeds available entries or `top.size`. |
-| `%xvote_top_<period>_name_<n>%` | Username at rank `<n>` for `<period>` | Example: `%xvote_top_week_name_1%`, `%xvote_top_rolling_day_name_3%`. |
-| `%xvote_top_<period>_votes_<n>%` | Vote count at rank `<n>` for `<period>` | Example: `%xvote_top_month_votes_1%`, `%xvote_top_rolling_year_votes_5%`. |
+| `%xvote_top_name_<n>%` | Username at all-time rank `<n>` (`1`-indexed), or `""`. | `Alex` |
+| `%xvote_top_votes_<n>%` | Vote count at all-time rank `<n>`, or `""`. | `128` |
+| `%xvote_top_<period>_name_<n>%` | Username at rank `<n>` for `<period>`, or `""`. | `Steve` |
+| `%xvote_top_<period>_votes_<n>%` | Vote count at rank `<n>` for `<period>`, or `""`. | `24` |
 
-Valid `<period>` keys: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year`, `all`.
+Valid `<period>` keys: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year`, `all`. See [Time-bounded leaderboards](Rewards-and-Parties#time-bounded-leaderboards).
 
-### Vote Party and Link Placeholders
+### Vote party and link placeholders
 
-| Placeholder | Returns |
-|---|---|
-| `%xvote_party_progress%` | Votes currently counted toward the next vote party. |
-| `%xvote_party_needed%` | Votes required to trigger a party (`party.votes`). |
-| `%xvote_party_remaining%` | Votes still needed (`max(party.votes - progress, 0)`). |
-| `%xvote_parties%` | Total number of vote parties triggered so far. |
-| `%xvote_party_enabled%` | `true` or `false`. |
-| `%xvote_links%` | Number of valid configured vote links. |
+| Placeholder | Returns | Sample output |
+|---|---|---|
+| `%xvote_party_progress%` | Votes counted toward the next party. | `18` |
+| `%xvote_party_needed%` | Votes required per party (`party.votes`). | `25` |
+| `%xvote_party_remaining%` | Votes remaining (`max(party.votes - progress, 0)`). | `7` |
+| `%xvote_parties%` | Total vote parties triggered. | `14` |
+| `%xvote_party_enabled%` | `true` or `false`. | `true` |
+| `%xvote_links%` | Number of valid configured vote links. | `4` |
 
-### Using Placeholders with XaliRedeem
+---
 
-[XaliRedeem](https://github.com/Xalitoria/xali-redeem) vouchers can gate redemption behind a player's vote count using a `placeholder` condition:
+### Usage examples
+
+#### Scoreboard / TAB vote party tracker
+
+**`plugins/TAB/config.yml`**
+```yaml
+scoreboards:
+  default:
+    title: "&d&lSERVER"
+    lines:
+      - "&fVotes: &d%xvote_votes% &7(Month: %xvote_votes_month%)"
+      - "&fParty: &a%xvote_party_progress%&7/&f%xvote_party_needed% &7(%xvote_party_remaining% left)"
+      - "&7Total parties: &f%xvote_parties%"
+```
+
+Sample output:
+
+```text
+Votes: 42 (Month: 12)
+Party: 18/25 (7 left)
+Total parties: 14
+```
+
+#### Monthly top voters hologram
+
+**Hologram lines** (e.g. DecentHolograms or FancyHolograms)
+```yaml
+lines:
+  - "&d&lTop Voters &7(This Month)"
+  - "&e#1 &f%xvote_top_month_name_1% &7- &d%xvote_top_month_votes_1%"
+  - "&7#2 &f%xvote_top_month_name_2% &7- &d%xvote_top_month_votes_2%"
+  - "&6#3 &f%xvote_top_month_name_3% &7- &d%xvote_top_month_votes_3%"
+```
+
+Sample output:
+
+```text
+Top Voters (This Month)
+#1 Steve - 24
+#2 Alex - 19
+#3 Notch - 15
+```
+
+#### Chat hover / player stats
+
+```yaml
+hover:
+  - "&fAll-time votes: &a%xvote_votes% &7(Rank #%xvote_position%)"
+  - "&fThis month: &a%xvote_votes_month%"
+  - "&7Vote on %xvote_links% sites with /vote"
+```
+
+Sample output:
+
+```text
+All-time votes: 42 (Rank #3)
+This month: 12
+Vote on 4 sites with /vote
+```
+
+### Using placeholders with XaliRedeem
+
+[XaliRedeem](https://github.com/Xalitoria/xali-redeem) vouchers can require a minimum vote count via a `placeholder` condition:
 
 ```yaml
 conditions:
@@ -64,60 +126,60 @@ conditions:
 
 ---
 
-## Internal Message Placeholders (`messages.yml`)
+## Internal message placeholders (`messages.yml`)
 
-Paper's `messages.yml` uses `SafeFiller` (`Locale.ROOT`), which automatically escapes player-supplied strings so names cannot inject MiniMessage tags or click events.
+Paper's `messages.yml` uses `SafeFiller` (`Locale.ROOT`), escaping player-supplied strings so names cannot inject MiniMessage tags or click events.
 
-### Format Modifiers
+### Format modifiers
 
-Any numeric, timestamp, or text placeholder in `messages.yml` supports `LocalizedPlaceholders` modifiers (`{name|format}` or `{name|format:arg}`):
+Placeholders in `messages.yml` support `LocalizedPlaceholders` modifiers (`{name|format}` or `{name|format:arg}`):
 
-| Modifier | Input Type | Example | Output |
+| Modifier | Input type | Example | Output |
 |---|---|---|---|
-| *(none)* | Any | `{votes}` | Raw string (`1250`) |
-| `number`, `number:<decimals>` | Number | `{votes\|number}` | Grouped number (`1,250`) |
-| `plural:<one>,<other>` | Number | `{votes\|plural:vote,votes}` | `vote` for `1`, `votes` for all other numbers |
+| *(none)* | Any | `{votes}` | `1250` |
+| `number`, `number:<decimals>` | Number | `{votes\|number}` | `1,250` |
+| `plural:<one>,<other>` | Number | `{votes\|plural:vote,votes}` | `vote` for `1`, `votes` otherwise |
 | `duration`, `duration:ms` | Seconds / ms | `{time\|duration}` | Human-readable duration |
 | `date:<pattern>` | Epoch ms / Instant | `{at\|date:yyyy-MM-dd}` | UTC formatted date |
 | `upper`, `lower` | Text | `{name\|upper}` | Uppercased or lowercased text |
 
-### Available Placeholders by View
+### Available placeholders by view
 
 | View (`messages.yml` keys) | Placeholders |
 |---|---|
-| **Links** (`links-header`, `links-footer`) | `{count}`, `{label}`, `{command}` |
-| **Link entry** (`link-line`, `link-description`, `link-hover`) | `{name}`, `{url}`, `{description}`, `{count}`, `{label}`, `{command}` (admin-authored values keep formatting) |
-| **Link clicked from menu** (`link-opened`) | `{url}` |
-| **Top voters** (`top-header`, `top-header-period`, `top-empty`, `top-footer`) | `{period}`, `{period_key}`, `{previous_page}`, `{current_page}`, `{next_page}`, `{last_page}`, `{per_page}`, `{elements}`, `{label}`, `{command}` |
-| **Top entries** (`top-line`, `top-yours`) | All **Top voters** placeholders above plus `{position}`, `{name}`, `{player}`, `{votes}` |
-| **Stats** (`votes`) | `{name}`, `{player}`, `{votes}`, `{position}` (empty if unranked), `{day}`, `{week}`, `{month}`, `{year}`, `{rolling_day}`, `{rolling_week}`, `{rolling_month}`, `{rolling_year}`, `{label}`, `{command}` |
-| **Vote party** (`party-header`, `party-progress`, `party-footer`) | `{progress}`, `{votes}`, `{remaining}`, `{parties}`, `{label}`, `{command}` |
-| **Errors & admin** | `unknown-player`: `{name}`, `{player}`, `{label}`; `unknown-period`: `{period}`; `menus-reset`: `{menus}`; `menus-unknown`: `{name}`, `{menus}`; `reloaded`: `{links}`, `{party}`, `{proxy}`; `reload-failed`: `{error}` |
+| Links (`links-header`, `links-footer`) | `{count}`, `{label}`, `{command}` |
+| Link entry (`link-line`, `link-description`, `link-hover`) | `{name}`, `{url}`, `{description}`, `{count}`, `{label}`, `{command}` (admin values keep formatting) |
+| Link opened (`link-opened`) | `{url}` |
+| Top voters (`top-header`, `top-header-period`, `top-empty`, `top-footer`) | `{period}`, `{period_key}`, `{previous_page}`, `{current_page}`, `{next_page}`, `{last_page}`, `{per_page}`, `{elements}`, `{label}`, `{command}` |
+| Top entries (`top-line`, `top-yours`) | All Top voters placeholders plus `{position}`, `{name}`, `{player}`, `{votes}` |
+| Stats (`votes`) | `{name}`, `{player}`, `{votes}`, `{position}` (empty if unranked), `{day}`, `{week}`, `{month}`, `{year}`, `{rolling_day}`, `{rolling_week}`, `{rolling_month}`, `{rolling_year}`, `{label}`, `{command}` |
+| Vote party (`party-header`, `party-progress`, `party-footer`) | `{progress}`, `{votes}`, `{remaining}`, `{parties}`, `{label}`, `{command}` |
+| Errors & admin | `unknown-player`: `{name}`, `{player}`, `{label}`; `unknown-period`: `{period}`; `menus-reset`: `{menus}`; `menus-unknown`: `{name}`, `{menus}`; `reloaded`: `{links}`, `{party}`, `{proxy}`; `reload-failed`: `{error}` |
 
 ---
 
-## XaliMenu Catalogs and Action
+## XaliMenu catalogs and action
 
-When [XaliMenu](https://github.com/Xalitoria/xali-menu) (`0.8.0+`) is installed and `menu.enabled: true`, XaliVote registers its menus under namespace **`xalivote`** (`xalivote:vote` and `xalivote:top`) and exposes two catalogs and one action for any menu to use:
+When [XaliMenu](https://github.com/Xalitoria/xali-menu) (`0.8.0+`) is installed and `menu.enabled: true`, XaliVote registers menus under namespace `xalivote` (`xalivote:vote`, `xalivote:top`) and exposes:
 
-| Type | Identifier | Placeholders / Parameters |
+| Type | Identifier | Placeholders / parameters |
 |---|---|---|
-| **Catalog** | `xalivote:links` | `{index}` (1-indexed), `{name}`, `{url}`, `{host}`, `{description}` |
-| **Catalog** | `xalivote:top` | `{position}`, `{name}`, `{votes}`, `{uuid}` (cached offline UUID if known, else `""`) |
-| **Action** | `xalivote:link` | `url` (required, must resolve to `http`/`https`), `name` (optional, default `"{name}"`). Sends `messages.yml`'s `link-opened` in chat as a clickable URL. |
+| Catalog | `xalivote:links` | `{index}` (1-indexed), `{name}`, `{url}`, `{host}`, `{description}` |
+| Catalog | `xalivote:top` | `{position}`, `{name}`, `{votes}`, `{uuid}` (cached offline UUID, or `""`) |
+| Action | `xalivote:link` | `url` (required, `http`/`https`), `name` (optional, default `"{name}"`). Sends `link-opened` as a clickable chat link. |
 
 > [!NOTE]
-> XaliMenu passes catalog element values through `verbatim()`, stripping color codes from values. Apply colors in the menu item's `name` and `lore` template instead.
+> XaliMenu passes catalog values through `verbatim()`, stripping color codes. Apply colors in the menu item's `name` and `lore` templates instead.
 
 ---
 
-## XaliStaff Values (Velocity)
+## XaliStaff values (Velocity)
 
-When [XaliStaff](https://github.com/Xalitoria/xali-staff) (`0.2.0+`) is installed on Velocity, XaliVote registers the following non-blocking values for XaliStaff's `modules.yml` (cached for 15 seconds, refreshed immediately on live votes and parties):
+When XaliStaff (`0.2.0+`) is installed on Velocity, XaliVote registers non-blocking values for `modules.yml` (15-second TTL cache, refreshed immediately on live votes and parties):
 
-| Value | Description |
-|---|---|
-| `{votes-total}` | All-time vote total of the target player. |
-| `{votes-pending}` | `yes` if the player has unclaimed offline votes in `<prefix>votes`, otherwise `no`. |
-| `{votes-party}` | Current vote party progress formatted as `<progress>/<votes>`, or `off` when `party.enabled: false`. |
-| `{votes-parties}` | Total number of vote parties triggered so far. |
+| Value | Description | Sample output |
+|---|---|---|
+| `{votes-total}` | Target player's all-time vote total. | `42` |
+| `{votes-pending}` | `yes` if unclaimed votes exist in `<prefix>votes`, else `no`. | `yes` |
+| `{votes-party}` | Current progress as `<progress>/<votes>`, or `off` when `party.enabled: false`. | `18/25` |
+| `{votes-parties}` | Total vote parties triggered. | `14` |

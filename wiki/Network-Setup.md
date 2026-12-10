@@ -1,81 +1,114 @@
 # Network Setup
 
-On a Velocity network, XaliVote keeps vote counts, offline queues, vote parties, and vote links unified across all servers using two components:
+On Velocity networks, XaliVote coordinates counts, offline queues, vote parties, and vote links using two mechanisms:
 
-1. A **shared MariaDB or MySQL database** (`<prefix>votes`, `<prefix>vote_counts`, `<prefix>vote_log`, `<prefix>vote_party`).
-2. **HMAC-SHA256-signed plugin messages** over channel `xalivote:main` between Velocity and Paper/Folia servers.
+1. A shared MariaDB or MySQL database (`<prefix>votes`, `<prefix>vote_counts`, `<prefix>vote_log`, `<prefix>vote_party`).
+2. HMAC-SHA256-signed plugin messages on channel `xalivote:main` between Velocity and Paper/Folia servers.
 
-## How Velocity Synchronization Works
+## Velocity synchronization
 
-### Automatic Secret Discovery
+### Automatic secret discovery
 
-XaliVote reuses Velocity's existing **modern forwarding secret** so no extra key configuration is required:
+XaliVote signs and verifies `xalivote:main` frames with Velocity's existing modern forwarding secret:
 
-* **Velocity** reads the `VELOCITY_FORWARDING_SECRET` environment variable; if unset, it reads the file named by `forwarding-secret-file` in `velocity.toml` (default: `forwarding.secret`).
-* **Paper/Folia** reads `proxies.velocity.enabled` and `proxies.velocity.secret` from `config/paper-global.yml` **once at startup**. When present and `proxy.enabled: true`, the log prints `Velocity forwarding found`.
+* **Velocity** reads `VELOCITY_FORWARDING_SECRET` from the environment, or falls back to the file set by `forwarding-secret-file` in `velocity.toml` (default: `forwarding.secret`).
+* **Paper / Folia** reads `proxies.velocity.enabled` and `proxies.velocity.secret` from `config/paper-global.yml` once at startup and logs `Velocity forwarding found`.
 
-If `proxy.enabled: false` on a Paper server, that server ignores Velocity and uses its own `config.yml` `links`, `server-links`, and `party`. If `proxy.enabled: false` on Velocity (or the forwarding secret cannot be read), Velocity sends nothing to backend servers and executes `party.commands` on its own console instead.
+If `proxy.enabled: false` on Paper, that server uses its own local `links`, `server-links`, and `party` settings. If `proxy.enabled: false` on Velocity (or the secret cannot be read), Velocity sends no frames and executes `party.commands` on its own console.
 
-### Master Settings Sync (`links`, `server-links`, `party`)
+### Master settings sync (`links`, `server-links`, `party`)
 
 When `proxy.enabled: true` on both Velocity and Paper:
 
-* Velocity's `plugins/xalivote/config.yml` is the **master** for `links` (up to 40 valid `http`/`https` links), `server-links`, and `party`.
-* Whenever a player connects to a backend server (`ServerPostConnectEvent`), Velocity sends a signed `Settings` frame to that server (debounced to at most once every **5 seconds** per server) and updates the player's Server Links screen if `server-links.enabled: true`.
-* Running `/xalivotev reload` on Velocity immediately pushes the updated settings to every backend server that currently has at least one connected player.
-* Backend Paper servers persist the last received settings to `plugins/XaliVote/proxy-settings.dat`, so restarts retain the proxy's links and party configuration even before the first player joins.
-* Settings that remain **local per server**: `database`, `rewards.yml`, `messages.yml`, `webhook`, `top`, and `menu`.
+* Velocity's `plugins/xalivote/config.yml` is the master source for `links` (up to 40 valid `http`/`https` links), `server-links`, and `party`.
+* On `ServerPostConnectEvent`, Velocity sends a signed `Settings` frame to the backend server (debounced to once per 5 seconds per server) and updates the player's Server Links if `server-links.enabled: true`.
+* `/xalivotev reload` pushes updated settings immediately to every backend server with at least one connected player.
+* Backend servers persist the latest settings to `plugins/XaliVote/proxy-settings.dat`, preserving them across restarts before any player joins.
+* Local-only per server: `database`, `rewards.yml`, `messages.yml`, `webhook`, `top`, and `menu`.
 
 > [!NOTE]
-> Because Minecraft plugin messages travel over an active player connection, an empty backend server neither sends nor receives `xalivote:main` frames until a player connects. Database counts and pending vote queues remain accurate regardless.
+> Plugin messages require an active player connection. An empty backend server receives `xalivote:main` updates as soon as a player joins. Database counts and queued votes remain accurate regardless.
 
-### Vote Party Relay
+### Vote party relay
 
-Every node connected to the shared MariaDB/MySQL database increments the same `<prefix>vote_party` row:
+All nodes share one `<prefix>vote_party` counter row:
 
-1. Whichever node (Velocity or a Paper server) records the vote that completes a party atomically claims party number `N` in SQL and runs `party.once` locally.
-2. That node emits a signed `Message.Party(N)` frame on `xalivote:main`:
-   * If Velocity triggered the party, Velocity does **not** run `party.commands` on its own console (when its relay is active, `partyPlayers()` returns empty); instead, it sends `Message.Party(N)` to every backend server with online players.
-   * If a Paper server triggered the party, it runs `party.commands` for its own online players and sends `Message.Party(N)` to Velocity, which verifies the signature and forwards the frame to every other backend server with online players.
-3. Each receiving Paper server deduplicates party number `N` (tracking the last 128 party numbers) and runs `party.commands` for its online players.
+1. The node (Velocity or Paper) that records the completing vote atomically claims party number `N` in SQL and runs `party.once` locally.
+2. That node sends a signed `Message.Party(N)` frame on `xalivote:main`:
+   * If Velocity triggered the party, Velocity does not run `party.commands` on its own console; it sends `Message.Party(N)` to every backend server with online players.
+   * If a Paper server triggered the party, it runs `party.commands` for its own online players and sends `Message.Party(N)` to Velocity, which verifies the signature and relays it to every other server with online players.
+3. Each receiving Paper server deduplicates party `N` (last 128 numbers tracked in memory) and runs `party.commands` for its online players.
 
 ---
 
-## Choosing Where NuVotifier Receives Votes
+## Choosing where NuVotifier receives votes
 
-XaliVote's `xalivote:main` channel syncs **settings and party triggers**—it does **not** forward raw NuVotifier votes. Instead, raw votes are stored and claimed through the **shared database**. Both `vote/velocity` and `vote/paper` listen for `VotifierEvent` whenever NuVotifier delivers a vote to them, so **only one tier should receive each vote from NuVotifier**.
+`xalivote:main` syncs settings and party alerts only—it does not forward raw NuVotifier votes. Raw votes travel through the shared database. Because both `xali-vote-velocity` and `xali-vote-paper` handle `VotifierEvent`, only one tier should receive each vote from NuVotifier.
 
-### Pattern A: NuVotifier on Velocity + Rewardless Proxy (Recommended for Networks)
+### Option A: NuVotifier on Velocity + rewardless proxy (recommended)
 
-1. Point voting sites at **NuVotifier on Velocity** with NuVotifier forwarding disabled (set `forwarding.method: none` in NuVotifier's Velocity config).
-2. Point Velocity and all Paper servers at the **same MariaDB/MySQL database**.
-3. Leave Velocity's `plugins/xalivote/rewards.yml` **empty** (`commands: []`, `vouchers: {}`).
-4. Configure your gameplay rewards in each rewarding backend server's `plugins/XaliVote/rewards.yml` (leave non-rewarding lobbies with empty `rewards.yml` too).
+1. Point vote sites at NuVotifier on Velocity with forwarding disabled (`forwarding.method: none` in NuVotifier's Velocity config).
+2. Point Velocity and all Paper servers at the same MariaDB or MySQL database.
+3. Keep Velocity's `plugins/xalivote/rewards.yml` and any lobby servers' `rewards.yml` empty (`commands: []`, `vouchers: {}`).
+4. Configure gameplay rewards in each gameplay server's `plugins/XaliVote/rewards.yml`.
 
-**How votes flow:**
-* Velocity receives the vote from NuVotifier, increments `<prefix>vote_counts`, writes `<prefix>vote_log`, advances `<prefix>vote_party` (broadcasting any triggered party to all Paper servers), and—because Velocity has no rewards configured—**always queues the vote into `<prefix>votes`** without stealing it.
-* Lobbies with empty `rewards.yml` leave `<prefix>votes` untouched when the player connects.
-* When the player joins (or switches into) a rewarding Paper gameplay server, Paper's `JoinListener` atomically claims all pending votes from `<prefix>votes` and runs that server's `rewards.yml` commands and XaliRedeem vouchers.
+**`plugins/xalivote/rewards.yml`** (Velocity and lobby — rewardless)
+```yaml
+basic-vote:
+  every: 1
+  after: 1
+  commands: []
+  vouchers: {}
+  exclude: []
+```
+
+**`plugins/XaliVote/rewards.yml`** (Survival — rewarding)
+```yaml
+basic-vote:
+  every: 1
+  after: 1
+  commands:
+    - "eco give {player} 250"
+    - "give {player} diamond 1"
+  vouchers: {}
+  exclude:
+    - milestone
+milestone:
+  every: 5
+  after: 5
+  commands:
+    - "eco give {player} 1000"
+  vouchers:
+    vote-crate: 1
+  exclude: []
+```
+
+**Vote flow:**
+
+1. Velocity receives the vote, increments `<prefix>vote_counts`, writes `<prefix>vote_log`, advances `<prefix>vote_party` (broadcasting any triggered party), and—because its `rewards.yml` is empty—queues the vote into `<prefix>votes`.
+2. Lobbies with empty `rewards.yml` leave `<prefix>votes` untouched when the player joins.
+3. When the player joins or switches to Survival, Paper claims all pending votes atomically (oldest first) and executes Survival's `rewards.yml`.
 
 > [!NOTE]
-> Under Pattern A, if a player is *already* online on a Paper gameplay server when Velocity receives their vote, the vote is queued in `<prefix>votes` and dispensed the next time they join or switch to a rewarding server.
+> Under Option A, if a player is already online on Survival when Velocity receives their vote, the vote stays in `<prefix>votes` and is delivered the next time they join or switch to a rewarding server.
 
-### Pattern B: NuVotifier on a Specific Paper Server (Instant Online Rewards)
+### Option B: NuVotifier on a specific Paper server (instant online rewards)
 
-If you want online players on a specific gameplay server (such as a single Survival server behind Velocity) to receive rewards immediately without rejoining:
+Use this layout when online players on one main gameplay server must receive rewards immediately without rejoining:
 
-1. Point voting sites (or NuVotifier proxy forwarding) at that **Paper server**, and do **not** let Velocity's XaliVote also receive the same `VotifierEvent` (for example, do not install `xali-vote-velocity` on Velocity if NuVotifier on Velocity forwards votes to Paper, or run NuVotifier directly on the Paper server).
-2. Share the MariaDB/MySQL database across Paper servers so leaderboards (`%xvote_...%`) and vote parties stay synchronized across the network.
+1. Point vote sites (or NuVotifier forwarding) at that Paper server, and ensure Velocity's XaliVote does not also receive the same `VotifierEvent` (for example, omit `xali-vote-velocity` when Velocity's NuVotifier forwards votes, or run NuVotifier directly on the Paper server).
+2. Share the MariaDB/MySQL database across Paper servers to keep leaderboards and vote parties synchronized.
 
 > [!WARNING]
-> Never let NuVotifier fire `VotifierEvent` on **both** Velocity (with `xali-vote-velocity`) and a Paper server (with `xali-vote-paper`) for the same vote. Both plugins would increment `<prefix>vote_counts`, append `<prefix>vote_log`, and increment `<prefix>vote_party`, doubling every vote and party counter.
+> Never let NuVotifier fire `VotifierEvent` on both Velocity (with `xali-vote-velocity`) and a Paper server (with `xali-vote-paper`) for the same vote. Both nodes will count the vote and double `<prefix>vote_counts`, `<prefix>vote_log`, and `<prefix>vote_party`.
 
 ---
 
-## Shared Database Configuration
+## Shared database configuration
 
-Every server and the proxy must use the same `database.type`, `database.table-prefix`, and `database.mysql` target:
+All nodes must use the same `database.type`, `database.table-prefix`, and `database.mysql` target:
 
+**`plugins/XaliVote/config.yml`** (and **`plugins/xalivote/config.yml`**)
 ```yaml
 database:
   type: mariadb
@@ -90,29 +123,28 @@ database:
     pool-size: 4
 ```
 
-* With SQLite, each server writes to its own local `vote.db` file and cannot share vote totals, offline queues, or vote party progress.
-* Use `mariadb` for MariaDB servers and `mysql` for MySQL servers.
+SQLite stores data in local per-server files and cannot be shared across nodes. Use `mariadb` for MariaDB and `mysql` for MySQL.
 
 ---
 
-## Wire Protocol (`xalivote:main`)
+## Wire protocol (`xalivote:main`)
 
-All frames on `xalivote:main` are sealed using `SignedFrames` from `com.xalitoria:link`. Velocity intercepts and marks every `xalivote:main` message `handled()` so clients never see it and forged client messages are dropped immediately.
+Frames are sealed with `SignedFrames`. Velocity marks all `xalivote:main` messages `handled()` so clients never see them and forged client packets are dropped.
 
 | Property | Value |
 |---|---|
-| **Channel** | `xalivote:main` |
-| **Max frame size** | `30,000` bytes (under Bukkit's 32,766-byte limit) |
-| **Max clock skew** | `60,000` ms (60 seconds); older or future-skewed frames are rejected |
-| **Envelope** | `32-byte HMAC-SHA256` + `byte version (1)` + `long timestampMillis` + `byte type` + payload |
-| **Type `0` (`Settings`)** | Proxy → Server: `int linkCount` (max `40`), `linkCount` × (`UTF name`, `UTF url`, `UTF description`), `boolean serverLinks.enabled`, `UTF serverLinks.prefix`, `boolean party.enabled`, `int party.votes`, `stringList party.commands`, `stringList party.once`. |
-| **Type `1` (`Party`)** | Bidirectional: `long partyNumber`. Proxy relays verified backend-originated party frames to all other servers with connected players. |
+| Channel | `xalivote:main` |
+| Max frame size | `30,000` bytes (under Bukkit's 32,766-byte limit) |
+| Max clock skew | `60,000` ms (60 seconds); skewed frames are rejected |
+| Envelope | `32-byte HMAC-SHA256` + `byte version (1)` + `long timestampMillis` + `byte type` + payload |
+| Type `0` (`Settings`) | Proxy → Server: `int linkCount` (max `40`), `linkCount` × (`UTF name`, `UTF url`, `UTF description`), `boolean serverLinks.enabled`, `UTF serverLinks.prefix`, `boolean party.enabled`, `int party.votes`, `stringList party.commands`, `stringList party.once`. |
+| Type `1` (`Party`) | Bidirectional: `long partyNumber`. Proxy relays verified backend-originated party frames to all other servers with connected players. |
 
 ---
 
-## XaliStaff Proxy Integration
+## XaliStaff proxy integration
 
-When [XaliStaff](https://github.com/Xalitoria/xali-staff) (`0.2.0+`) is installed on the Velocity proxy alongside `xali-vote-velocity`, XaliVote automatically hooks into it:
+When XaliStaff (`0.2.0+`) is installed on Velocity alongside `xali-vote-velocity`, XaliVote registers automatically:
 
-* **Channel `vote-spy`** (display name `Votes`, permission `xalivote.admin`): Streams live vote notifications (`Vote #<total> <player> via <service>`) and vote party triggers (`Vote party #<number> started (<votes> votes)`) to staff subscribed to the channel (`fallbackToChat = false`).
-* **Staff values for `modules.yml`**: Exposes `{votes-total}`, `{votes-pending}`, `{votes-party}`, and `{votes-parties}` from a non-blocking 15-second TTL cache that updates immediately when votes or parties arrive. See [Placeholders](Placeholders#xalistaff-values-velocity).
+* **Channel `vote-spy`** (display name `Votes`, permission `xalivote.admin`): Streams live votes (`Vote #<total> <player> via <service>`) and vote parties (`Vote party #<number> started (<votes> votes)`) to subscribed staff (`fallbackToChat = false`).
+* **Module values**: Exposes `{votes-total}`, `{votes-pending}`, `{votes-party}`, and `{votes-parties}` for `modules.yml` from a non-blocking 15-second TTL cache refreshed immediately on live votes and parties. See [Placeholders](Placeholders#xalistaff-values-velocity).
