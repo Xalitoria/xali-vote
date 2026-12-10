@@ -15,7 +15,7 @@
 2. Run `/testvote Steve test` in console. If NuVotifier logs nothing, check firewall rules and NuVotifier's `config.yml`.
 3. If Paper's HTTP webhook is enabled, assign a separate port:
 
-   **`plugins/XaliVote/config.yml`**
+   **File:** `plugins/XaliVote/config.yml`
    ```yaml
    webhook:
      enabled: true
@@ -39,7 +39,7 @@
 
 1. Configure a non-blank secret in `plugins/XaliVote/config.yml` and run `/vote reload`:
 
-   **`plugins/XaliVote/config.yml`**
+   **File:** `plugins/XaliVote/config.yml`
    ```yaml
    webhook:
      enabled: true
@@ -70,7 +70,7 @@
 
 1. Add at least one command or valid voucher to the gameplay server's `rewards.yml` and run `/vote reload`:
 
-   **`plugins/XaliVote/rewards.yml`**
+   **File:** `plugins/XaliVote/rewards.yml`
    ```yaml
    basic-vote:
      after: 1
@@ -138,7 +138,7 @@ See [Network Setup](Network-Setup#choosing-where-nuvotifier-receives-votes).
 
 Configure `top` explicitly in `plugins/XaliVote/config.yml` and run `/vote reload`:
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 top:
   size: 10
@@ -162,7 +162,7 @@ top:
 
 Use `type: mariadb` (for MariaDB) and kebab-case keys, then restart:
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 database:
   type: mariadb
@@ -189,7 +189,7 @@ Earlier versions wrote menus into `plugins/XaliMenu/menus/`. Current versions wr
 
 1. Point `config.yml` at the namespaced menu IDs:
 
-   **`plugins/XaliVote/config.yml`**
+   **File:** `plugins/XaliVote/config.yml`
    ```yaml
    menu:
      enabled: true

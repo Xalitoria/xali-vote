@@ -52,7 +52,7 @@ All nodes share one `<prefix>vote_party` counter row:
 3. Keep Velocity's `plugins/xalivote/rewards.yml` and any lobby servers' `rewards.yml` empty (`commands: []`, `vouchers: {}`).
 4. Configure gameplay rewards in each gameplay server's `plugins/XaliVote/rewards.yml`.
 
-**`plugins/xalivote/rewards.yml`** (Velocity and lobby — rewardless)
+**File:** `plugins/xalivote/rewards.yml` (Velocity and lobby — rewardless)
 ```yaml
 basic-vote:
   every: 1
@@ -62,7 +62,7 @@ basic-vote:
   exclude: []
 ```
 
-**`plugins/XaliVote/rewards.yml`** (Survival — rewarding)
+**File:** `plugins/XaliVote/rewards.yml` (Survival — rewarding)
 ```yaml
 basic-vote:
   every: 1
@@ -108,7 +108,7 @@ Use this layout when online players on one main gameplay server must receive rew
 
 All nodes must use the same `database.type`, `database.table-prefix`, and `database.mysql` target:
 
-**`plugins/XaliVote/config.yml`** (and **`plugins/xalivote/config.yml`**)
+**File:** `plugins/XaliVote/config.yml` (and **`plugins/xalivote/config.yml`**)
 ```yaml
 database:
   type: mariadb

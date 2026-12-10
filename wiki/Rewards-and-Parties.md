@@ -31,7 +31,7 @@ Each player's all-time count starts at `1` in `<prefix>vote_counts` (matched cas
 
 ### Example configuration
 
-**`plugins/XaliVote/rewards.yml`**
+**File:** `plugins/XaliVote/rewards.yml`
 ```yaml
 # Runs on every vote unless milestone or mega-milestone also matches
 basic-vote:
@@ -118,7 +118,7 @@ xaliredeem admin give {player} <id> <amount>
 
 When `party.enabled: true`, every valid vote (online or offline, any service) increments `<prefix>vote_party`.
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 party:
   enabled: true
@@ -148,7 +148,7 @@ Paper includes an embedded Ktor CIO HTTP listener (`POST /vote`) for vote sites 
 
 ### Configuration
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 webhook:
   enabled: true

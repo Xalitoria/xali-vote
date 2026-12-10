@@ -71,7 +71,7 @@ XaliVote uses HikariCP and Exposed with SQLite, MariaDB, or MySQL.
 
 Default configuration, stored in `plugins/XaliVote/vote.db` (or `plugins/xalivote/vote.db` on Velocity):
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 database:
   type: sqlite
@@ -93,7 +93,7 @@ FLUSH PRIVILEGES;
 
 Configure the same block in `config.yml` on Velocity and all backend servers:
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 database:
   type: mariadb        # Use "mariadb" for MariaDB, "mysql" for MySQL

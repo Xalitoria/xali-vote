@@ -29,7 +29,7 @@ XaliVote writes default YAML files on first start and never overwrites existing 
 
 ### Single-server setup (SQLite, vote links, vote party, HTTP webhook)
 
-**`plugins/XaliVote/config.yml`**
+**File:** `plugins/XaliVote/config.yml`
 ```yaml
 database:
   type: sqlite
@@ -83,7 +83,7 @@ proxy:
 
 Use the same database block on Velocity and every backend server. Manage `links`, `server-links`, and `party` on Velocity.
 
-**`plugins/xalivote/config.yml`** (Velocity)
+**File:** `plugins/xalivote/config.yml` (Velocity)
 ```yaml
 database:
   type: mariadb
@@ -121,7 +121,7 @@ proxy:
   enabled: true
 ```
 
-**`plugins/XaliVote/config.yml`** (Backend Paper / Folia)
+**File:** `plugins/XaliVote/config.yml` (Backend Paper / Folia)
 ```yaml
 database:
   type: mariadb
@@ -249,7 +249,7 @@ All keys are validated at startup and on `/vote reload`. Invalid values (unknown
 
 Default file written on first start (empty commands so nothing executes until configured):
 
-**`plugins/XaliVote/rewards.yml`**
+**File:** `plugins/XaliVote/rewards.yml`
 ```yaml
 basic-vote:
   every: 1
@@ -320,7 +320,7 @@ See [Rewards and Parties](Rewards-and-Parties) for reward recipes and a stacking
 
 ### Clickable pagination in `top-footer`
 
-**`plugins/XaliVote/messages.yml`**
+**File:** `plugins/XaliVote/messages.yml`
 ```yaml
 top-yours: "&7Your rank: &d#{position} &7with &f{votes|number} &7{votes|plural:vote,votes}"
 top-footer: "<click:run_command:'/{command} {previous_page}'>&d« Prev</click> &7Page &f{current_page}&7/&f{last_page} <click:run_command:'/{command} {next_page}'>&dNext »</click>"

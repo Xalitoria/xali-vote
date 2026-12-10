@@ -56,7 +56,7 @@ Valid `<period>` keys: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_w
 
 #### Scoreboard / TAB vote party tracker
 
-**`plugins/TAB/config.yml`**
+**File:** `plugins/TAB/config.yml`
 ```yaml
 scoreboards:
   default:

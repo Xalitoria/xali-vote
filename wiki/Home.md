@@ -27,11 +27,28 @@ XaliVote is a vote rewards, vote party, and leaderboard plugin for Paper, Folia,
 
 ## Quick start
 
-1. Install NuVotifier on the Paper or Folia server.
-2. Copy `xali-vote-<version>-paper.jar` into `plugins/` and start the server once to generate `config.yml`, `rewards.yml`, and `messages.yml`.
-3. Add vote sites under `links` in `plugins/XaliVote/config.yml` and add reward commands to `plugins/XaliVote/rewards.yml`.
-4. Run `/vote reload` to apply changes without restarting.
-5. Test with NuVotifier's `/testvote <player> test` command.
+1. Install **NuVotifier** and `xali-vote-<version>-paper.jar` in `plugins/`, then start the server once to generate `config.yml`, `rewards.yml`, and `messages.yml`.
+2. Add your vote sites in `config.yml` and reward rules in `rewards.yml`:
+
+**File:** `plugins/XaliVote/rewards.yml`
+```yaml
+rules:
+  every_vote:
+    every: 1
+    commands:
+      - "eco give {player} 250"
+  fifth_bonus:
+    every: 5
+    commands:
+      - "xalicrates give {player} vote 1 virtual"
+```
+
+3. Reload and run a test vote:
+
+```text
+/vote reload
+/testvote Steve test
+```
 
 > [!TIP]
 > For multi-server Velocity setups, install `xali-vote-<version>-velocity.jar` on the proxy, point every node at the same MariaDB or MySQL database, and configure `links`, `server-links`, and `party` in `plugins/xalivote/config.yml`. See [Network Setup](Network-Setup).
