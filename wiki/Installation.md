@@ -115,28 +115,30 @@ On startup, XaliVote automatically creates and migrates four tables using your c
 
 ## Building from Source
 
-XaliVote is built from the Xali workspace with Gradle 9.x and Java 25. From the workspace root:
+XaliVote builds with Gradle 9.x and Java 25:
 
 ```console
-user $ ./gradlew :vote:paper:shadowJar :vote:velocity:shadowJar
+user $ git clone https://github.com/Xalitoria/xali-vote.git
+user $ cd xali-vote
+user $ ./gradlew :paper:shadowJar :velocity:shadowJar
 ```
 
-Compiled jars are written to `build/libs/vote/`:
+Compiled jars are written to:
 
-* `build/libs/vote/xali-vote-<version>-paper.jar`
-* `build/libs/vote/xali-vote-<version>-velocity.jar`
+* `paper/build/libs/xali-vote-<version>-paper.jar`
+* `velocity/build/libs/xali-vote-<version>-velocity.jar`
 
 To run the full unit test suite (rewards engine, SQLite storage, vote parties, periods, signed frames, menus, messages, HTTP webhook, and XaliStaff hook):
 
 ```console
-user $ ./gradlew :vote:test
+user $ ./gradlew test
 ```
 
 To launch a local test server or proxy with XaliVote pre-installed:
 
 ```console
-user $ ./gradlew :vote:paper:runServer
-user $ ./gradlew :vote:velocity:runProxy
+user $ ./gradlew :paper:runServer
+user $ ./gradlew :velocity:runProxy
 ```
 
 ## Removal
