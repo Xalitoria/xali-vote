@@ -1,6 +1,6 @@
 # Configuration
 
-XaliVote writes default YAML files on first start and **never overwrites your edits**. Any new keys added in future updates automatically use built-in defaults until you add them. To see a clean copy of the latest defaults, rename your existing file and run `/vote reload` (or `/xalivotev reload` on Velocity).
+Edit `config.yml`, `rewards.yml`, and `messages.yml` to set up your vote sites, rewards, vote parties, and chat messages. XaliVote creates default YAML files on first start and **never overwrites your edits**. Any new keys added in updates use safe defaults until you add them. To see a clean copy of the latest defaults, rename your file and run `/vote reload` (or `/xalivotev reload` on Velocity).
 
 ## Configuration Files
 
@@ -10,7 +10,7 @@ XaliVote writes default YAML files on first start and **never overwrites your ed
 |---|---|
 | `config.yml` | Database, HTTP webhook, vote links, Server Links, vote party, leaderboards (`top`), XaliMenu (`menu`), and Velocity (`proxy`) settings. |
 | `rewards.yml` | Cumulative and milestone reward rules (`after`, `every`, `commands`, `vouchers`, `exclude`). |
-| `messages.yml` | Chat messages, headers, period labels, and command responses (kebab-case keys). |
+| `messages.yml` | Chat messages, headers, period labels, and command replies (lowercase hyphenated keys like `links-header`). |
 | `vote.db` | Local SQLite database when `database.type: sqlite`. |
 | `proxy-settings.dat` | Saved copy of the latest `links`, `server-links`, and `party` settings sent by Velocity. Delete to clear cached proxy settings. |
 | `menus/vote.conf`, `menus/top.conf` | Default XaliMenu files written when missing (`menu.write-menus: true`). Replaced only by `/vote admin menus reset`. |
@@ -20,7 +20,7 @@ XaliVote writes default YAML files on first start and **never overwrites your ed
 | File | Purpose |
 |---|---|
 | `config.yml` | Same layout as Paper's `config.yml`. Syncs `links`, `server-links`, and `party` when `proxy.enabled: true`. `webhook`, `top`, and `menu` are ignored on Velocity. |
-| `rewards.yml` | Same layout as Paper's `rewards.yml`. Runs proxy console commands only (`vouchers` are ignored with a warning because XaliRedeem is Paper-only). If `rewards.yml` has **only** voucher rules (no `commands`), Velocity treats itself as rewardless and leaves votes queued until a server with XaliRedeem claims them. If a rule has both `commands` and `vouchers`, the command still runs and only the voucher is skipped. |
+| `rewards.yml` | Same layout as Paper's `rewards.yml`. Runs proxy console commands only (`vouchers` are Paper-only and skipped with a warning; see [XaliRedeem Vouchers](Rewards-and-Parties#xaliredeem-vouchers-paper-only) for voucher-only rules). |
 | `vote.db` | Local SQLite file when `database.type: sqlite` (not for multi-server networks). |
 
 ## Starter Configurations
@@ -41,7 +41,7 @@ database:
 
 webhook:
   enabled: true
-  host: "127.0.0.1"              # Listen on localhost behind a reverse proxy (default 0.0.0.0)
+  host: "127.0.0.1"              # Listen locally behind a web proxy (default 0.0.0.0)
   port: 8193                     # Avoid 8192 if NuVotifier uses it
   secret: "replace-with-a-long-random-secret"
 
@@ -79,7 +79,7 @@ menu:
   write-menus: true
 
 proxy:
-  enabled: false                 # Standalone server
+  enabled: false                 # Single server; set to true behind Velocity
 ```
 
 ### Multi-Server Network
@@ -162,7 +162,7 @@ proxy:
 
 ## Main Config Reference
 
-Settings in `config.yml` are checked on startup and on `/vote reload`. Invalid values stop a reload safely without touching your running settings.
+Settings in `config.yml` are checked on startup and on `/vote reload`. Bad values cancel a reload safely without touching your running settings.
 
 ### Database (`database`)
 
@@ -182,22 +182,22 @@ Changing any `database.*` setting requires a **full server or proxy restart** (`
 | `database.mysql.pool-size` | `4` | Maximum simultaneous database connections. |
 
 > [!NOTE]
-> Older configs used joined-word camelCase keys (`tablePrefix`, `useSsl`, `poolSize`). Rename them to hyphenated lowercase kebab-case keys (`table-prefix`, `use-ssl`, `pool-size`), because unknown keys are ignored and fall back to defaults.
+> Old keys like `tablePrefix`, `useSsl`, and `poolSize` must be renamed to `table-prefix`, `use-ssl`, and `pool-size`. Unknown keys are ignored and fall back to defaults.
 
 ### HTTP Webhook (`webhook`) — Paper Only
 
 | Key | Default | Description |
 |---|---|---|
 | `webhook.enabled` | `false` | Starts the built-in HTTP server for `POST /vote`. |
-| `webhook.host` | `"0.0.0.0"` | Address the webhook listens on (must not be blank). Set to `"127.0.0.1"` when running behind a reverse proxy like Nginx or Caddy. |
+| `webhook.host` | `"0.0.0.0"` | Address the webhook listens on (cannot be blank). Set to `"127.0.0.1"` when running behind a web proxy like Nginx or Caddy. |
 | `webhook.port` | `8192` | Port to listen on (`1`–`65535`). NuVotifier also defaults to `8192`, so pick a different port (like `8193`) if NuVotifier uses `8192`. |
-| `webhook.secret` | `""` | Shared secret required on every request. If left blank, XaliVote never starts the HTTP server (callers get connection refused, not `401 Unauthorized`). |
+| `webhook.secret` | `""` | Shared secret required on every request. If left blank, XaliVote never starts the HTTP server (callers get "connection refused", not `401 Unauthorized`). |
 
 ### Vote Links (`links` and `server-links`)
 
 | Key | Default | Description |
 |---|---|---|
-| `links` | `[]` | List of vote sites. Each entry has `name` (required), `url` (required `http://` or `https://` address), and `description` (optional). Invalid entries are skipped with a warning. Up to 40 links sync over Velocity. |
+| `links` | `[]` | List of vote sites. Each entry has `name` (required), `url` (required `http://` or `https://` address), and `description` (optional). Bad entries are skipped with a warning. Up to 40 links sync over Velocity. |
 | `server-links.enabled` | `false` | Adds your valid vote links to Minecraft's pause-menu Server Links screen. On Velocity, setting this to `false` actively **clears all Server Links** on every backend connect (including links set by Paper or other plugins). |
 | `server-links.prefix` | `"Vote: "` | Text shown before each link `name` in Server Links. Supports color codes and MiniMessage. |
 
@@ -216,8 +216,8 @@ Changing any `database.*` setting requires a **full server or proxy restart** (`
 |---|---|---|
 | `top.size` | `10` | How many ranked voters stay cached in memory for `/vote top`, XaliMenu, and `%xvote_top_...%` (`1`–`100`). |
 | `top.per-page` | `10` | Entries per page in `/vote top` (`>= 1`). |
-| `top.refresh` | `1m` | How often leaderboards, party progress, and online totals refresh (`30s`, `1m`, `5m`). Values shorter than `5s` are silently clamped up to `5s` instead of failing validation. Also refreshes right after midnight and shortly after a local vote. |
-| `top.time-zone` | `""` | Time zone for daily, weekly, monthly, and yearly resets (like `Europe/Paris` or `America/New_York`). Blank uses the server's system time zone. |
+| `top.refresh` | `1m` | How often leaderboards, party progress, and online totals refresh (`30s`, `1m`, `5m`). Anything under `5s` is treated as `5s`. Also refreshes right after midnight and shortly after a local vote. |
+| `top.time-zone` | `""` | Time zone for daily, weekly, monthly, and yearly resets (like `Europe/Paris` or `America/New_York`). Blank uses the server's clock zone. |
 | `top.week-starts-on` | `monday` | First day of a calendar week (`monday` through `sunday`). |
 
 ### XaliMenu Integration (`menu`) — Paper Only
@@ -233,11 +233,11 @@ Changing any `database.*` setting requires a **full server or proxy restart** (`
 
 | Key | Default | Description |
 |---|---|---|
-| `proxy.enabled` | `true` | On Paper: receives `links`, `server-links`, `party`, and vote party triggers from Velocity (requires modern Velocity forwarding in `config/paper-global.yml`). On Velocity: shares those settings and relays vote parties to backend servers. |
+| `proxy.enabled` | `true` | On Paper: receives `links`, `server-links`, `party`, and vote party alerts from Velocity (needs modern Velocity forwarding in `config/paper-global.yml`). On Velocity: shares those settings and relays vote parties to backend servers. |
 
 ## Rewards File Reference (`rewards.yml`)
 
-`rewards.yml` is a map of named reward rules at the top level of the file. Each rule is checked against the player's 1-based all-time vote total (`n`):
+`rewards.yml` is a list of named reward rules at the top level of the file. Each rule checks the player's all-time vote count (`n`, starting at `1`):
 
 | Key | Default | Description |
 |---|---|---|
@@ -247,7 +247,7 @@ Changing any `database.*` setting requires a **full server or proxy restart** (`
 | `vouchers` | `{}` | Map of `<voucher-id>: <amount>` for [XaliRedeem](https://wiki.xalitoria.com/xali-redeem/) (Paper only; lowercase letters, digits, `_`, `-`; amounts `<= 0` are ignored). |
 | `exclude` | `[]` | Other rule names that override this one. If any listed rule also matches on the same vote, this rule is skipped. |
 
-Default file generated on first start (empty commands so nothing executes until you add rewards):
+Default file created on first start (empty commands so nothing runs until you add rewards):
 
 **File:** `plugins/XaliVote/rewards.yml`
 ```yaml
@@ -270,7 +270,7 @@ See [Rewards and Parties](Rewards-and-Parties) for complete reward recipes and a
 
 ## Messages File Reference (`messages.yml`) — Paper Only
 
-`messages.yml` controls every chat message on Paper using kebab-case keys. You can use legacy `&` codes, hex gradients (`{#a0a>}...{#fff<}`), and MiniMessage tags like `<click:run_command:'...'>`. Set optional lines (`links-footer`, `top-yours`, `top-footer`, `party-footer`) to `""` to hide them.
+`messages.yml` controls every chat message on Paper using lowercase hyphenated keys (like `links-header`). You can use `&` color codes, hex gradients (`{#a0a>}...{#fff<}`), and MiniMessage tags like `<click:run_command:'...'>`. Set optional lines (`links-footer`, `top-yours`, `top-footer`, `party-footer`) to `""` to hide them.
 
 > [!NOTE]
 > Player names and untrusted text are escaped automatically so players cannot inject colors or click actions. See [Placeholders](Placeholders#internal-message-placeholders) for every variable available in each message.

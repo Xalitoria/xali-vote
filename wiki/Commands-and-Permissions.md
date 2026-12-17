@@ -1,6 +1,6 @@
 # Commands and Permissions
 
-All Paper database commands (such as `/vote stats`) run in the background so they never freeze Paper or Folia.
+Players use `/vote` to open vote links, check vote party progress, and view top voters. Admins reload configs and reset default menus with `/vote reload` and `/xalivotev`. All database commands (like `/vote stats`) run in the background so they never freeze Paper or Folia.
 
 ## Paper / Folia Commands
 
@@ -9,33 +9,31 @@ All Paper database commands (such as `/vote stats`) run in the background so the
 
 | Command | Permission | Description |
 |---|---|---|
-| `/vote` | `xalivote.use` | Opens `menu.name` when XaliMenu is installed and enabled; otherwise prints clickable vote links in chat. |
+| `/vote` | `xalivote.use` | Opens `menu.name` when XaliMenu is installed and on; otherwise prints clickable vote links in chat. |
 | `/vote links` | `xalivote.use` | Always prints clickable vote links in chat. Clicking a link opens it in your browser. |
-| `/vote menu` | `xalivote.use` | Opens the vote menu. Falls back to chat links if XaliMenu is missing or if run from the console. |
-| `/vote top [page]` | `xalivote.use` | With no `page` and XaliMenu enabled, opens `menu.top` (all-time board). With a `page` (`1+`) or without XaliMenu, prints the all-time board in chat. |
+| `/vote menu` | `xalivote.use` | Opens the vote menu. Falls back to chat links if XaliMenu is missing or run from the console. |
+| `/vote top [page]` | `xalivote.use` | With no `page` and XaliMenu on, opens `menu.top` (all-time board). With a `page` (`1+`) or without XaliMenu, prints the all-time board in chat. |
 | `/vote top <period> [page]` | `xalivote.use` | Prints the chat leaderboard for `<period>`: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year`, or `all`. Tab-completes period names. |
-| `/vote party` | `xalivote.use` | Shows vote party progress, votes still needed, and total parties held (or `party-off` if disabled). |
+| `/vote party` | `xalivote.use` | Shows vote party progress, votes left, and total parties held (or `party-off` if disabled). |
 | `/vote stats [player]` | `xalivote.use` | Shows vote totals for `[player]` (defaults to yourself; console must pass a name). |
 | `/vote admin menus reset [menu]` | `xalivote.admin` | Restores default `vote`, `top`, or both menus in `plugins/XaliVote/menus/`, backs up edited files as `<name>.conf.bak`, and refreshes XaliMenu. |
 | `/vote reload` | `xalivote.admin` | Checks and reloads `config.yml`, `rewards.yml`, and `messages.yml` safely (errors leave running settings untouched). |
 
 > [!TIP]
-> XaliVote does not include a `/vote fakevote` command. Test rewards and vote parties using NuVotifier's `/testvote <player> [service]` command or Paper's [HTTP webhook](Rewards-and-Parties#http-webhook-voting-paper-only).
+> XaliVote does not include a `/vote fakevote` command. Test rewards and vote parties using NuVotifier's `/testvote <player>` command (check NuVotifier's `/testvote` help to pass a custom service name) or Paper's [HTTP webhook](Rewards-and-Parties#http-webhook-voting-paper-only).
 
 ## Common Examples
 
-```text
-/vote                       # Open the vote GUI or print clickable vote links
-/vote links                 # Always print clickable vote links in chat
-/vote top month             # View page 1 of this month's top voters
-/vote top rolling_week 2    # View page 2 of the last 7 days' top voters
-/vote party                 # Check vote party progress
-/vote stats Steve           # View Steve's vote count
-/vote reload                # Reload config.yml, rewards.yml, and messages.yml on Paper
-/vote admin menus reset     # Restore default vote.conf and top.conf (keeps .conf.bak)
-/xalivotev                  # (Velocity) Show link count, party goal, and sync status
-/xalivotev reload           # (Velocity) Reload proxy config and sync settings to backends
-```
+- Open the vote GUI or print clickable vote links: `/vote`
+- Always print clickable vote links in chat: `/vote links`
+- View page 1 of this month's top voters: `/vote top month`
+- View page 2 of the last 7 days' top voters: `/vote top rolling_week 2`
+- Check vote party progress: `/vote party`
+- View Steve's vote count: `/vote stats Steve`
+- Reload `config.yml`, `rewards.yml`, and `messages.yml` on Paper: `/vote reload`
+- Restore default `vote.conf` and `top.conf` (keeps `.conf.bak`): `/vote admin menus reset`
+- *(Velocity)* Show link count, party goal, and sync status: `/xalivotev`
+- *(Velocity)* Reload proxy config and sync settings to backends: `/xalivotev reload`
 
 **What you see in-game for `/vote top month`:**
 
@@ -59,8 +57,8 @@ XALIVOTE > Vote party
 
 | Command | Permission | Description |
 |---|---|---|
-| `/xalivotev` | `xalivote.admin` | Shows proxy status: how many entries are in `links` (including invalid entries that are skipped), the vote party goal (or `off`), and whether the proxy relay is enabled (`servers told` whenever the relay is active, even if 0 players have connected and no backend has received settings yet). |
-| `/xalivotev reload` | `xalivote.admin` | Safely validates and reloads Velocity's `config.yml` and `rewards.yml`, then pushes updated settings to all backend servers with online players. |
+| `/xalivotev` | `xalivote.admin` | Shows how many vote links are set, the vote party goal, and whether syncing to backend servers is turned on. |
+| `/xalivotev reload` | `xalivote.admin` | Safely checks and reloads Velocity's `config.yml` and `rewards.yml`, then sends updated settings to all backend servers with online players. |
 
 ## Permissions
 
@@ -71,15 +69,17 @@ XALIVOTE > Vote party
 
 ## Quick LuckPerms Setup
 
-`xalivote.use` is already enabled for everyone on Paper. On Velocity, grant `xalivote.admin` directly because Velocity has no `op` default:
+`xalivote.use` is already on for everyone on Paper. On Velocity, grant `xalivote.admin` directly because Velocity has no `op` default.
+
+Grant admin commands (Paper and Velocity) and Velocity XaliStaff `vote-spy`:
 
 ```text
-# Grant admin commands (Paper and Velocity) and Velocity XaliStaff vote-spy
 /lp group admin permission set xalivote.admin true
+```
 
-# Optional: grant player commands to the default group
+Optional — explicitly grant player commands or block `/vote` on a specific server like `auth`:
+
+```text
 /lp group default permission set xalivote.use true
-
-# Optional: block /vote commands on a specific server like auth
 /lp group default permission set xalivote.use false server=auth
 ```

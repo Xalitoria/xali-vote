@@ -1,6 +1,6 @@
 # Placeholders
 
-XaliVote provides placeholders in four places:
+Display vote totals, vote party counters, and top voters on scoreboards, holograms, chat hovers, and menus. XaliVote provides placeholders in four places:
 
 1. **PlaceholderAPI (`%xvote_...%`)** on Paper and Folia
 2. **Message templates (`messages.yml`)** on Paper and Folia
@@ -9,13 +9,13 @@ XaliVote provides placeholders in four places:
 
 ## PlaceholderAPI (`%xvote_...%`)
 
-When **PlaceholderAPI** is installed on Paper or Folia, XaliVote registers the persistent **`xvote`** expansion (`%xvote_<key>%`).
+When **PlaceholderAPI** is installed on Paper or Folia, XaliVote registers the **`xvote`** expansion (`%xvote_<key>%`). It stays registered after `/papi reload`.
 
 > [!NOTE]
 > Every `%xvote_...%` placeholder reads from memory so it never slows down the server.
 >
 > - Online all-time totals (`%xvote_votes%`) load on join, update right away on local votes, and refresh every `top.refresh`.
-> - Offline totals and timed totals (`%xvote_votes_<period>%`) load in the background on first request (returning `""` briefly), refresh after 30 seconds while in use, and clear after 10 minutes of inactivity.
+> - Offline totals and timed totals (`%xvote_votes_<period>%`) load in the background on first request (showing `""` briefly), refresh every 30 seconds while in use, and clear after 10 minutes of no reads.
 
 ### Player Placeholders
 
@@ -30,10 +30,13 @@ When **PlaceholderAPI** is installed on Paper or Folia, XaliVote registers the p
 
 | Placeholder | Returns | Example |
 |---|---|---|
-| `%xvote_top_name_<n>%` | Username at all-time rank `<n>` (1-based), or `""`. | `Alex` |
+| `%xvote_top_name_<n>%` | Username at all-time rank `<n>` (starting at `1`), or `""`. | `Alex` |
 | `%xvote_top_votes_<n>%` | Vote count at all-time rank `<n>`, or `""`. | `128` |
 | `%xvote_top_<period>_name_<n>%` | Username at rank `<n>` for `<period>`, or `""`. | `Steve` |
 | `%xvote_top_<period>_votes_<n>%` | Vote count at rank `<n>` for `<period>`, or `""`. | `24` |
+
+> [!TIP]
+> Heads up: XaliVote puts the field before the rank (`%xvote_top_name_1%`), unlike XaliPlaytime and XaliRefer (`top_1_name`).
 
 Valid `<period>` keys: `day`, `week`, `month`, `year`, `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year`, `all`. See [Time-Bounded Leaderboards](Rewards-and-Parties#time-bounded-leaderboards).
 
@@ -124,18 +127,18 @@ conditions:
 
 ## Internal Message Placeholders
 
-Paper's `messages.yml` uses named placeholders. Player usernames and untrusted values are escaped automatically so players cannot inject colors or click actions.
+Paper's `messages.yml` uses named placeholders. Player usernames and untrusted values are escaped automatically so players cannot inject colors or fake click actions.
 
 ### Format Modifiers
 
-Placeholders in `messages.yml` support these modifiers (`{name|format}` or `{name|format:arg}`):
+Placeholders in `messages.yml` support these format helpers (`{name|format}` or `{name|format:arg}`):
 
-| Modifier | Input Type | Example | Output |
+| Syntax | Input Type | Example | Output |
 |---|---|---|---|
-| *(none)* | Any | `{votes}` | `1250` |
-| `number`, `number:<decimals>` | Number | `{votes\|number}` | `1,250` |
-| `plural:<one>,<other>` | Number | `{votes\|plural:vote,votes}` | `vote` for `1`, `votes` otherwise |
-| `upper`, `lower` | Text | `{name\|upper}` | Uppercased or lowercased text |
+| `{name}` | Any | `{votes}` | `1250` |
+| `{name\|number}`, `{name\|number:<decimals>}` | Number | `{votes\|number}` | `1,250` |
+| `{name\|plural:one,other}` | Number | `{votes\|plural:vote,votes}` | `vote` for `1`, `votes` otherwise |
+| `{name\|upper}`, `{name\|lower}` | Text | `{name\|upper}` | Uppercase or lowercase text |
 
 ### Available Placeholders by View
 
@@ -156,7 +159,7 @@ Placeholders in `messages.yml` support these modifiers (`{name|format}` or `{nam
 
 ## XaliMenu Catalogs and Action
 
-When [XaliMenu](https://wiki.xalitoria.com/xali-menu/) (`0.8.0+`) is installed and `menu.enabled: true`, XaliVote registers its default menus (`xalivote:vote` and `xalivote:top`) and exposes:
+When [XaliMenu](https://wiki.xalitoria.com/xali-menu/) (`0.8.0+`) is installed and `menu.enabled: true`, XaliVote registers its default menus (`xalivote:vote` and `xalivote:top`) and adds **catalogs** (dynamic lists that fill menu pages) and an **action** (what happens when clicked):
 
 | Type | Identifier | Placeholders / Settings |
 |---|---|---|
@@ -190,7 +193,7 @@ pages {
 
 ## XaliStaff Values (Velocity)
 
-When XaliStaff (`0.2.0+`) is installed on Velocity, XaliVote provides four placeholders for `modules.yml` (cached for 15 seconds). When Velocity processes a vote, `{votes-total}` updates right away and party values reload on the next read. `{votes-pending}` waits for the 15-second cache timer to expire, and each live vote resets that timer. Votes and parties processed directly on Paper do not trigger immediate updates:
+When XaliStaff (`0.2.0+`) is installed on Velocity, XaliVote provides four placeholders for `modules.yml`:
 
 | Value | Description | Example |
 |---|---|---|
@@ -198,6 +201,13 @@ When XaliStaff (`0.2.0+`) is installed on Velocity, XaliVote provides four place
 | `{votes-pending}` | `yes` if the player has unclaimed offline votes, otherwise `no`. | `yes` |
 | `{votes-party}` | Current vote party progress (`<progress>/<votes>`), or `off` when `party.enabled: false`. | `18/25` |
 | `{votes-parties}` | Total vote parties triggered. | `14` |
+
+How caching works for XaliStaff values:
+
+- Values stay cached in memory for **15 seconds** so lookups never slow down Velocity.
+- When Velocity processes a vote, `{votes-total}` updates right away and party values reload on the next read.
+- `{votes-pending}` refreshes once the 15-second timer runs out (each live vote resets that timer for the player).
+- Votes and parties handled directly on Paper wait for the 15-second timer instead of updating right away.
 
 **File:** `plugins/xalistaff/modules.yml` (excerpt)
 ```yaml

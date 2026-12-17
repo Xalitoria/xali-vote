@@ -1,19 +1,19 @@
 # Installation
 
-XaliVote provides a Paper and Folia jar for game servers and an optional Velocity jar for syncing a multi-server network.
+Install XaliVote's Paper jar on each game server, and add the optional Velocity jar on a proxy network to keep links and vote parties synced.
 
 - `xali-vote-<version>-paper.jar` — Installs on Paper and Folia (Folia-safe).
 - `xali-vote-<version>-velocity.jar` — Installs on Velocity (`xalivote`).
 
 > [!NOTE]
-> Both jars download their runtime libraries automatically on first startup. Make sure the server has internet access the first time you run a new version.
+> Both jars download their helper libraries automatically on first startup. Make sure the server has internet access the first time you run a new version.
 
 ## Requirements
 
 | Software | Scope | Required | Purpose |
 |---|---|---|---|
 | Java 25 | [Paper](https://papermc.io/downloads/paper), [Folia](https://papermc.io/software/folia), [Velocity](https://papermc.io/downloads/velocity) | Yes | Required Java version for Paper/Folia 26.x and Xali plugins. |
-| Paper or Folia 26.x | Backend server | Yes (Paper jar) | Game server platform (Folia-safe; declares `api-version: 1.21`). |
+| Paper or Folia 26.x | Backend server | Yes (Paper jar) | Game server platform (Folia-safe; declares `api-version: 1.21` in `paper-plugin.yml`, built for Paper/Folia 26.x on Java 25). |
 | Velocity 4.x | Proxy | Optional | Only needed for the Velocity jar. |
 | [NuVotifier](https://modrinth.com/plugin/nuvotifier) | Paper / Velocity | Yes | Receives votes and loads before XaliVote. VotifierPlus (providing `Votifier`) works on Paper/Folia only; Velocity strictly requires `nuvotifier`. |
 | [PlaceholderAPI](https://hangar.papermc.io/HelpChat/PlaceholderAPI) | Paper | Optional | Adds `%xvote_...%` placeholders. |
@@ -25,26 +25,33 @@ XaliVote provides a Paper and Folia jar for game servers and an optional Velocit
 
 1. Install **NuVotifier** in `plugins/`.
 2. Download `xali-vote-<version>-paper.jar` from [Releases](https://github.com/Xalitoria/xali-vote/releases) (or [build from source](#building-from-source)) and drop it in `plugins/`.
-3. Start your server once. XaliVote generates:
+3. Start your server once. XaliVote creates:
    - `plugins/XaliVote/config.yml`
    - `plugins/XaliVote/rewards.yml`
    - `plugins/XaliVote/messages.yml`
    - `plugins/XaliVote/vote.db` (default SQLite database)
    - `plugins/XaliVote/menus/vote.conf` and `top.conf` (when XaliMenu is installed and `menu.write-menus: true`)
-4. Edit `plugins/XaliVote/config.yml` to add your vote links (and turn on `party` or `server-links` if you want them).
-5. Edit `plugins/XaliVote/rewards.yml` to add reward commands or vouchers. The default file has empty `commands` so nothing runs until you configure it.
-6. Run `/vote reload` and test with `/testvote <player> test`.
+4. Edit `plugins/XaliVote/config.yml` to add your vote links (plus `party` or `server-links` if you want them) and turn off proxy mode for a single server:
+
+   **File:** `plugins/XaliVote/config.yml` (excerpt)
+   ```yaml
+   proxy:
+     enabled: false               # Single server; set to true behind Velocity
+   ```
+
+5. Edit `plugins/XaliVote/rewards.yml` to add reward commands or vouchers. The default file leaves `commands` empty so nothing runs until you add rewards.
+6. Run `/vote reload` and test with `/testvote <player>` (check NuVotifier's `/testvote` help if you want to pass a custom service name).
 
 > [!WARNING]
-> If `config.yml` has an invalid value or the database connection fails on startup, XaliVote logs the error and disables itself so your data stays safe.
+> If `config.yml` has an invalid value or the database fails to connect on startup, XaliVote logs the error and disables itself so your data stays safe.
 
 ## Multi-Server Setup (Velocity + Paper / Folia)
 
-On a Velocity network, XaliVote shares votes through one MariaDB or MySQL database and syncs vote links, Server Links, and vote parties over a signed `xalivote:main` channel.
+On a Velocity network, XaliVote shares votes through one MariaDB or MySQL database. It also syncs vote links, Server Links, and vote parties over a tamper-proof `xalivote:main` channel.
 
 ### Step 1: Check Velocity Modern Forwarding
 
-XaliVote automatically uses Velocity's existing modern forwarding secret:
+XaliVote uses Velocity's existing modern forwarding secret automatically:
 
 - **Velocity** checks the `VELOCITY_FORWARDING_SECRET` environment variable first, then reads `forwarding-secret-file` from `velocity.toml` (default `forwarding.secret`).
 - **Paper / Folia** reads `proxies.velocity.enabled` and `proxies.velocity.secret` from `config/paper-global.yml` once at startup and logs `Velocity forwarding found`.
@@ -53,7 +60,7 @@ XaliVote automatically uses Velocity's existing modern forwarding secret:
 
 1. Place **NuVotifier** and `xali-vote-<version>-velocity.jar` in Velocity's `plugins/` folder.
 2. Place **NuVotifier** and `xali-vote-<version>-paper.jar` in each Paper/Folia server's `plugins/` folder.
-3. Start Velocity and your backend servers once to generate `plugins/xalivote/` (Velocity) and `plugins/XaliVote/` (Paper).
+3. Start Velocity and your backend servers once to create `plugins/xalivote/` (Velocity) and `plugins/XaliVote/` (Paper).
 4. Point Velocity and every backend server at the same MariaDB or MySQL database and `table-prefix`, and configure your master `links`, `server-links`, and `party` in Velocity's `plugins/xalivote/config.yml`:
 
    **File:** `plugins/xalivote/config.yml` (Velocity)
@@ -91,14 +98,14 @@ XaliVote automatically uses Velocity's existing modern forwarding secret:
      enabled: true
    ```
 
-5. Add gameplay rewards to each gameplay server's `plugins/XaliVote/rewards.yml`. Keep Velocity's `plugins/xalivote/rewards.yml` empty (`commands: []`, `vouchers: {}`) unless you want proxy commands to run. Voucher-only rules on Velocity also stay queued, but leaving them empty avoids console warnings.
+5. Add gameplay rewards to each gameplay server's `plugins/XaliVote/rewards.yml`. Keep Velocity's `plugins/xalivote/rewards.yml` empty (`commands: []`, `vouchers: {}`) unless you want proxy console commands to run (see [XaliRedeem Vouchers](Rewards-and-Parties#xaliredeem-vouchers-paper-only) for how voucher-only rules behave).
 
 > [!WARNING]
-> Never send the same NuVotifier vote to both Velocity's XaliVote and a backend server's XaliVote, or every vote will be counted twice. See [Network Setup](Network-Setup#choosing-where-nuvotifier-receives-votes).
+> Never send the same NuVotifier vote to both Velocity's XaliVote and a backend server's XaliVote, or every vote will count twice. See [Network Setup](Network-Setup#choosing-where-nuvotifier-receives-votes).
 
 ## Database Setup
 
-XaliVote works with SQLite, MariaDB, or MySQL. On startup, it automatically creates four tables under `database.table-prefix` (default `xalivote_`) to store queued offline votes, all-time player totals, timestamped vote history for leaderboards, and the vote party counter. Restart the server whenever you change database settings.
+XaliVote works with SQLite, MariaDB, or MySQL. On startup, it creates four tables under `database.table-prefix` (default `xalivote_`) to store queued offline votes, all-time totals, timestamped vote history, and the vote party counter. Restart the server whenever you change database settings.
 
 ### SQLite
 
@@ -175,4 +182,4 @@ Start a local dev server or proxy:
 ## Uninstalling
 
 1. Stop your server or proxy and remove `xali-vote-<version>-paper.jar` or `xali-vote-<version>-velocity.jar` from `plugins/`.
-2. Your config folders (`plugins/XaliVote/`, `plugins/xalivote/`), menus, and database tables stay untouched unless you delete them yourself.
+2. Your config folders (`plugins/XaliVote/`, `plugins/xalivote/`), menus, and database tables stay safe unless you delete them yourself.
