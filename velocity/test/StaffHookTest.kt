@@ -1,8 +1,10 @@
 import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.db.repository.PartyRepository
+import com.xalitoria.vote.protocol.Message
 import mc.xalitoria.vote.velocity.StaffHook
 import mc.xalitoria.vote.velocity.VoteStaffChannel
 import mc.xalitoria.vote.velocity.VoteStaffValues
+import mc.xalitoria.vote.velocity.relay.Relay
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.xalitoria.staff.StaffApi
 import net.xalitoria.staff.channel.StaffChannelRegistry
@@ -11,7 +13,9 @@ import java.util.UUID
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class StaffHookTest {
     @AfterTest
@@ -85,5 +89,15 @@ class StaffHookTest {
         assertEquals(listOf("xalivote"), StaffValues.providers().map { it.id() })
         reg.close()
         assertEquals(emptyList(), StaffValues.providers())
+    }
+
+    @Test
+    fun `backend relay accepts Party messages and rejects proxy-owned Settings messages`() {
+        assertTrue(Relay.mayRelayFromBackend(Message.Party(42L)))
+        assertFalse(Relay.mayRelayFromBackend(Message.Settings(
+            links = [],
+            serverLinks = VoteConfig.ServerLinks(),
+            party = VoteConfig.Party(enabled = true, votes = 1, commands = ["op attacker"]),
+        )))
     }
 }

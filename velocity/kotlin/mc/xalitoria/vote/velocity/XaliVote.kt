@@ -1,7 +1,7 @@
 package mc.xalitoria.vote.velocity
 
 import com.mojang.brigadier.Command
-import com.mojang.brigadier.builder.LiteralArgumentBuilder
+import com.mojang.brigadier.builder.LiteralArgumentBuilder.literal
 import com.velocitypowered.api.command.BrigadierCommand
 import com.velocitypowered.api.command.CommandSource
 import com.velocitypowered.api.proxy.ProxyServer
@@ -13,7 +13,16 @@ import com.xalitoria.vote.config.RewardEntry
 import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.db.DatabaseManager
 import com.xalitoria.vote.defaultRewardsConfig
-import kotlinx.coroutines.*
+import com.xalitoria.vote.protocol.Protocol
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import mc.xalitoria.vote.velocity.listener.JoinListener
@@ -36,16 +45,14 @@ class XaliVote(
     val dataDirectory: Path,
     private val plugin: Any,
 ) : Runnable, AutoCloseable, VoteHost {
-    private val configFile by lazy {
-        YamlFile(dataDirectory.resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig)
-    }
-    private val rewardsConfigFile by lazy {
-        YamlFile(
-            dataDirectory.resolve("rewards.yml"),
-            MapSerializer(String.serializer(), RewardEntry.serializer()),
-            ::defaultRewardsConfig,
-        )
-    }
+    @Volatile
+    private var configFile = YamlFile(dataDirectory.resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig)
+    @Volatile
+    private var rewardsConfigFile = YamlFile(
+        dataDirectory.resolve("rewards.yml"),
+        MapSerializer(String.serializer(), RewardEntry.serializer()),
+        ::defaultRewardsConfig,
+    )
 
     val voteConfig: VoteConfig get() = configFile.data
     val rewardsConfig: Map<String, RewardEntry> get() = rewardsConfigFile.data
@@ -139,9 +146,9 @@ class XaliVote(
         relay?.stop()
         if (::scope.isInitialized) {
             scope.cancel("XaliVoteVelocity shutting down")
-            kotlinx.coroutines.runBlocking {
-                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+            runBlocking {
+                withTimeoutOrNull(5_000L) {
+                    scope.coroutineContext[Job]?.cancelAndJoin()
                 }
             }
         }
@@ -153,15 +160,16 @@ class XaliVote(
      * told the new links and party at once, and the others when someone connects.
      */
     fun reload() {
-        YamlFile(dataDirectory.resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig).load()
-        YamlFile(
+        val nextConfig = YamlFile(dataDirectory.resolve("config.yml"), VoteConfig.serializer(), ::VoteConfig)
+        nextConfig.loadValidated(VoteConfig::validate)
+        val nextRewards = YamlFile(
             dataDirectory.resolve("rewards.yml"),
             MapSerializer(String.serializer(), RewardEntry.serializer()),
             ::defaultRewardsConfig,
-        ).load()
-        configFile.load()
-        voteConfig.validate()
-        rewardsConfigFile.load()
+        )
+        nextRewards.load()
+        configFile = nextConfig
+        rewardsConfigFile = nextRewards
         warnAboutVouchers()
         enableRelay()
         relay?.shareAll()
@@ -187,28 +195,25 @@ class XaliVote(
             return
         }
         relay = Relay(this, secret).also { it.start() }
-        logger.info("Sharing the links and the party with the servers on {}", com.xalitoria.vote.protocol.Protocol.CHANNEL)
+        logger.info("Sharing the links and the party with the servers on {}", Protocol.CHANNEL)
     }
 
     private fun registerCommand() {
-        val command = BrigadierCommand(
-            LiteralArgumentBuilder.literal<CommandSource>("xalivotev")
-                .requires { it.hasPermission("xalivote.admin") }
-                .executes {
-                    it.source.sendMessage(Component.text("XaliVote on the proxy: ${voteConfig.links.size} link(s), party ${if (party.enabled) "every ${party.votes} votes" else "off"}, servers ${if (relay != null) "told" else "not told"}."))
-                    Command.SINGLE_SUCCESS
+        val command = BrigadierCommand(literal<CommandSource>("xalivotev")
+            .requires { it.hasPermission("xalivote.admin") }
+            .executes {
+                it.source.sendMessage(Component.text("XaliVote on the proxy: ${voteConfig.links.size} link(s), party ${if (party.enabled) "every ${party.votes} votes" else "off"}, servers ${if (relay != null) "told" else "not told"}."))
+                Command.SINGLE_SUCCESS
+            }
+            .then(literal<CommandSource>("reload").executes {
+                try {
+                    reload()
+                    it.source.sendMessage(Component.text("Reloaded; the servers that have a player on were told."))
+                } catch (e: Exception) {
+                    it.source.sendMessage(Component.text("The configuration is wrong, so nothing changed: ${e.message}"))
                 }
-                .then(
-                    LiteralArgumentBuilder.literal<CommandSource>("reload").executes {
-                        try {
-                            reload()
-                            it.source.sendMessage(Component.text("Reloaded; the servers that have a player on were told."))
-                        } catch (e: Exception) {
-                            it.source.sendMessage(Component.text("The configuration is wrong, so nothing changed: ${e.message}"))
-                        }
-                        Command.SINGLE_SUCCESS
-                    },
-                ),
+                Command.SINGLE_SUCCESS
+            })
         )
         server.commandManager.register(server.commandManager.metaBuilder(command).plugin(plugin).build(), command)
     }

@@ -8,7 +8,6 @@ import org.bukkit.event.Listener
 
 /** Paper listener forwarding incoming NuVotifier [VotifierEvent]s into [XaliVote.flow]. */
 class VoteListener(private val plugin: XaliVote) : Listener {
-
     @EventHandler
     fun onVote(event: VotifierEvent) {
         val vote = event.vote

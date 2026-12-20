@@ -1,11 +1,13 @@
 package com.xalitoria.vote
 
 import com.xalitoria.vote.config.RewardEntry
-import com.xalitoria.vote.config.VoteConfig
+import com.xalitoria.vote.config.VoteConfig.Party
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.PartyRepository
 import com.xalitoria.vote.db.repository.VoteCountRepository
 import com.xalitoria.vote.db.repository.VoteRepository
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** What [VoteFlow] needs of the platform it runs on. Everything here may be asked from any thread. */
 interface VoteHost {
@@ -13,7 +15,7 @@ interface VoteHost {
     val rewards: Map<String, RewardEntry>
 
     /** The party, as it is now: the proxy's where the proxy shares it, else this configuration's. */
-    val party: VoteConfig.Party
+    val party: Party
 
     fun isOnline(playerName: String): Boolean
 
@@ -51,43 +53,46 @@ class VoteFlow(private val host: VoteHost) {
         true
     }
 
-    private fun hasRewards(): Boolean = host.rewards.values.any { it.commands.isNotEmpty() || it.vouchers.isNotEmpty() }
+    private fun hasRewards(): Boolean = host.rewards.values.any { entry ->
+        entry.commands.isNotEmpty() || entry.vouchers.any { it.value > 0 && host.voucherCommand(it.key, it.value) != null }
+    }
 
     /**
      * Counts a vote for [playerName], gives the rewards now if they are online and else queues them for when they join, and counts it
      * toward the party. Returns the player's number of votes.
      */
     suspend fun process(playerName: String, serviceName: String, address: String): Long {
+        val safeService = serviceName.filter { !it.isISOControl() }.take(64)
         // The name is what someone typed on a vote site, and it goes into console commands, messages and placeholders.
         if (!PLAYER_NAME.matches(playerName)) {
-            host.info("Ignored a vote from $serviceName for a name no player can have")
+            host.info("Ignored a vote from $safeService for a name no player can have")
             return 0
         }
-        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        return withContext(NonCancellable) {
             val party = host.party
             // Rewardless nodes (e.g., Velocity proxy or lobby) must always queue the vote so a gameplay server can dispense it.
             val onlineBefore = hasRewards() && host.isOnline(playerName)
             val [number, counted, queued] = dbQuery {
                 val number = VoteCountRepository.increment(playerName, serviceName = serviceName)
                 val partyResult = if (party.enabled) PartyRepository.record(party.votes) else null
-                if (!onlineBefore) {
-                    VoteRepository.save(playerName, serviceName, address, number)
-                }
+                if (!onlineBefore) VoteRepository.save(playerName, serviceName, address, number)
                 Triple(number, partyResult, !onlineBefore)
             }
             host.counted(playerName, number)
             host.voted(playerName, serviceName, number)
             if (!queued) {
-                if (host.isOnline(playerName)) {
-                    resolve(number).forEach { dispatch(playerName, it) }
-                } else {
-                    dbQuery { VoteRepository.save(playerName, serviceName, address, number) }
-                }
+                if (host.isOnline(playerName)) resolve(number).forEach { dispatch(playerName, it) }
+                else dbQuery { VoteRepository.save(playerName, serviceName, address, number) }
             }
-            host.info("Vote #$number: $playerName from $serviceName")
-            if (counted != null && counted.started > 0) {
+            host.info("Vote #$number: $playerName from $safeService")
+            if (counted != null && counted.started > 0) for (index in 0 until counted.started) {
                 // The numbers of the parties this vote set off, which end with the last.
-                for (index in 0 until counted.started) startParty(counted.lastNumber - counted.started + 1 + index, party)
+                val partyNumber = counted.lastNumber - counted.started + 1 + index
+                if (!markParty(partyNumber)) continue
+                host.info("Vote party #$partyNumber: ${party.votes} votes counted")
+                party.once.forEach { host.console(fill(it, partyNumber, party)) }
+                runCommands(partyNumber, party)
+                host.partyStarted(partyNumber)
             }
             number
         }
@@ -100,7 +105,7 @@ class VoteFlow(private val host: VoteHost) {
     suspend fun claim(playerName: String) {
         if (!PLAYER_NAME.matches(playerName)) return
         if (!hasRewards() || !host.isOnline(playerName)) return
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        withContext(NonCancellable) {
             if (!host.isOnline(playerName)) return@withContext
             val numbers = dbQuery { VoteRepository.claimAll(playerName) }
             if (numbers.isEmpty()) return@withContext
@@ -116,22 +121,14 @@ class VoteFlow(private val host: VoteHost) {
         runCommands(number, party)
     }
 
-    private fun startParty(number: Long, party: VoteConfig.Party) {
-        if (!markParty(number)) return
-        host.info("Vote party #$number: ${party.votes} votes counted")
-        party.once.forEach { host.console(fill(it, number, party)) }
-        runCommands(number, party)
-        host.partyStarted(number)
-    }
-
-    private fun runCommands(number: Long, party: VoteConfig.Party) {
+    private fun runCommands(number: Long, party: Party) {
         for (player in host.partyPlayers()) {
             if (!PLAYER_NAME.matches(player)) continue
             party.commands.forEach { host.console(fill(it, number, party).withPlayer(player)) }
         }
     }
 
-    private fun fill(command: String, number: Long, party: VoteConfig.Party) =
+    private fun fill(command: String, number: Long, party: Party) =
         command.replace("{party}", number.toString()).replace("{votes}", party.votes.toString())
 
     private fun resolve(number: Long): List<String> = resolveCommands(number, host.rewards, host::voucherCommand)

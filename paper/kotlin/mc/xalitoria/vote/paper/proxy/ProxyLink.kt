@@ -1,6 +1,6 @@
 package mc.xalitoria.vote.paper.proxy
 
-import com.xalitoria.util.bukkit.runTask
+import com.xalitoria.util.paper.runTask
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.protocol.Protocol
 import kotlinx.coroutines.Dispatchers
@@ -67,10 +67,7 @@ class ProxyLink(private val plugin: XaliVote, private val secret: String) : Plug
     override fun onPluginMessageReceived(channel: String, player: Player, message: ByteArray) {
         if (channel != Protocol.CHANNEL) return
         val received = runCatching { Protocol.open(secret, message) }.getOrNull()
-        if (received == null) {
-            plugin.debug("Ignored a message from ${player.name} with a missing or wrong signature")
-            return
-        }
+            ?: return plugin.debug("Ignored a message from ${player.name} with a missing or wrong signature")
         when (received) {
             is Message.Settings -> {
                 val encoded = Protocol.encode(received)

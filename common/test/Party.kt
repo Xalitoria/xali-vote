@@ -1,10 +1,6 @@
 import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.util.time.Period
 import com.xalitoria.util.time.PeriodClock
-import java.time.LocalDateTime
-import java.time.ZoneOffset
-import com.xalitoria.vote.db.tables.VoteLogTable
-import org.jetbrains.exposed.v1.jdbc.selectAll
 import com.xalitoria.vote.VoteFlow
 import com.xalitoria.vote.VoteHost
 import com.xalitoria.vote.config.RewardEntry
@@ -13,10 +9,14 @@ import com.xalitoria.vote.db.DatabaseManager
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.PartyRepository
 import com.xalitoria.vote.db.repository.VoteCountRepository
+import com.xalitoria.vote.db.tables.VoteLogTable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.exposed.v1.jdbc.selectAll
 import java.nio.file.Files
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -144,7 +144,7 @@ class Flow {
         val ran = mutableListOf<String>()
         val started = mutableListOf<Long>()
         val totals = mutableMapOf<String, Long>()
-        var players = listOf<String>()
+        var players: List<String> = []
 
         override fun isOnline(playerName: String) = playerName in online
         override fun partyPlayers() = players

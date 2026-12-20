@@ -5,10 +5,11 @@ import com.xalitoria.util.kotlin.parseDuration
 import com.xalitoria.util.time.Period
 import com.xalitoria.util.time.PeriodClock
 import com.xalitoria.util.time.Snapshot
-import com.xalitoria.vote.config.VoteConfig
+import com.xalitoria.vote.config.VoteConfig.Top
 import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.PartyRepository
 import com.xalitoria.vote.db.repository.VoteCountRepository
+import com.xalitoria.vote.db.repository.VoteCountRepository.Place
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -17,6 +18,7 @@ import kotlinx.coroutines.sync.withLock
 import mc.xalitoria.vote.paper.XaliVote
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration.Companion.seconds
 
@@ -28,15 +30,17 @@ import kotlin.time.Duration.Companion.seconds
  */
 class Board(private val plugin: XaliVote) {
     private class BoardState(
-        val snapshots: Map<Period, Snapshot<VoteCountRepository.Place>>,
+        val snapshots: Map<Period, Snapshot<Place>>,
         val positions: Map<Period, Map<String, Int>>,
     )
 
     private val tops = AtomicReference(BoardState(emptyMap(), emptyMap()))
     private val refreshLock = Mutex()
+    /** A vote that was just counted changes the places, so they are read soon, once for however many come together. */
+    private val pending = AtomicBoolean()
 
     @Volatile
-    private var cachedTopConfig: VoteConfig.Top? = null
+    private var cachedTopConfig: Top? = null
 
     @Volatile
     private var cachedClock: PeriodClock? = null
@@ -45,13 +49,12 @@ class Board(private val plugin: XaliVote) {
      * The top voters of [period] on the server's clock as of the last read; empty for a calendar period that ended since (yesterday's top
      * is not today's) until it is read again, which happens at midnight.
      */
-    fun top(period: Period = Period.ALL): List<VoteCountRepository.Place> = tops.get().snapshots[period]?.at().orEmpty()
+    fun top(period: Period = Period.ALL): List<Place> = tops.get().snapshots[period]?.at().orEmpty()
 
     /** The place of [name] among the top voters of [period], or 0 when they are not among the places kept. */
     fun position(name: String, period: Period = Period.ALL): Int {
         val state = tops.get()
-        val snap = state.snapshots[period] ?: return 0
-        if (snap.at().isEmpty()) return 0
+        if (state.snapshots[period]?.at().isNullOrEmpty()) return 0
         return state.positions[period]?.get(name.lowercase(Locale.ROOT)) ?: 0
     }
 
@@ -106,7 +109,12 @@ class Board(private val plugin: XaliVote) {
         // A vote for a player who is away is not kept as a total of its own that nothing would update: it is read again when asked for.
         if (plugin.server.getPlayerExact(name) != null) totals[name.lowercase()] = total else offline.invalidate(name)
         periods.invalidate(name)
-        scheduleRefresh()
+        if (!pending.compareAndSet(false, true)) return
+        plugin.scope.launch {
+            delay(2.seconds)
+            pending.set(false)
+            refresh()
+        }
     }
 
     fun forget(name: String) {
@@ -135,9 +143,7 @@ class Board(private val plugin: XaliVote) {
     suspend fun loadPlayer(name: String) {
         try {
             val total = dbQuery { VoteCountRepository.total(name) }
-            if (plugin.server.getPlayerExact(name) != null) {
-                totals[name.lowercase()] = total
-            }
+            if (plugin.server.getPlayerExact(name) != null) totals[name.lowercase()] = total
         } catch (e: Exception) {
             plugin.logger.warning("Could not read the votes of $name: ${e.message}")
         }
@@ -172,17 +178,5 @@ class Board(private val plugin: XaliVote) {
 
     private companion object {
         const val OFFLINE_MAX_AGE_MILLIS = 30_000L
-    }
-
-    /** A vote that was just counted changes the places, so they are read soon, once for however many come together. */
-    private val pending = java.util.concurrent.atomic.AtomicBoolean()
-
-    private fun scheduleRefresh() {
-        if (!pending.compareAndSet(false, true)) return
-        plugin.scope.launch {
-            delay(2.seconds)
-            pending.set(false)
-            refresh()
-        }
     }
 }

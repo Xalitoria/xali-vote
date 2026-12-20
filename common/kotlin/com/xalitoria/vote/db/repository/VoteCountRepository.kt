@@ -14,13 +14,11 @@ import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.longLiteral
-import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
-import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.util.Locale
 
@@ -32,11 +30,12 @@ object VoteCountRepository {
      * not read and written back, so two votes at once (or from two servers) get two numbers. Call inside a transaction.
      */
     fun increment(playerName: String, at: Long = System.currentTimeMillis(), serviceName: String = ""): Long {
-        val lower = playerName.lowercase(Locale.ROOT)
+        val boundedName = playerName.take(MAX_PLAYER)
+        val lower = boundedName.lowercase(Locale.ROOT)
         val canonical = VoteCountTable.select(VoteCountTable.playerName)
             .where { VoteCountTable.playerNameLower eq lower }
-            .firstOrNull()?.get(VoteCountTable.playerName) ?: playerName
-        val raise = { VoteCountTable.update({ VoteCountTable.playerName eq canonical }) { it[total] = total + 1 } }
+            .firstOrNull()?.get(VoteCountTable.playerName) ?: boundedName
+        val raise = { VoteCountTable.update({ VoteCountTable.playerNameLower eq lower }) { it[total] = total + 1 } }
         if (raise() == 0) {
             val inserted = VoteCountTable.insertIgnore {
                 it[VoteCountTable.playerName] = canonical
@@ -44,7 +43,7 @@ object VoteCountRepository {
                 it[total] = 1
             }
             // Another vote made the row in the meantime.
-            if (inserted.insertedCount == 0) raise()
+            if (inserted.insertedCount == 0) raise().run {}
         }
         VoteLogTable.insert {
             it[VoteLogTable.playerName] = canonical
@@ -52,7 +51,10 @@ object VoteCountRepository {
             it[VoteLogTable.serviceName] = serviceName.take(MAX_SERVICE)
             it[VoteLogTable.at] = at
         }
-        return VoteCountTable.select(VoteCountTable.total).where { VoteCountTable.playerName eq canonical }.single()[VoteCountTable.total]
+        return VoteCountTable.select(VoteCountTable.total)
+            .where { VoteCountTable.playerNameLower eq lower }
+            .orderBy(VoteCountTable.total to SortOrder.DESC)
+            .first()[VoteCountTable.total]
     }
 
     /** One place of the leaderboard. */
@@ -91,7 +93,7 @@ object VoteCountRepository {
         val result = HashMap<Period, List<Place>>(Period.entries.size * 2)
         result[Period.ALL] = top(max, Window.ALL)
         if (max == 0) {
-            for (period in TIMED_PERIODS) result[period] = emptyList()
+            for (period in TIMED_PERIODS) result[period] = []
             return result
         }
         val windows = TIMED_PERIODS.associateWith { clock.window(it, now) }
@@ -138,12 +140,9 @@ object VoteCountRepository {
     }
 
     /** How many votes [playerName] has made in all; 0 if none. Call inside a transaction. */
-    fun total(playerName: String): Long {
-        val lower = playerName.lowercase(Locale.ROOT)
-        return VoteCountTable.select(VoteCountTable.total)
-            .where { VoteCountTable.playerNameLower eq lower }
-            .sumOf { it[VoteCountTable.total] }
-    }
+    fun total(playerName: String): Long = VoteCountTable.select(VoteCountTable.total)
+        .where { VoteCountTable.playerNameLower eq playerName.lowercase(Locale.ROOT) }
+        .sumOf { it[VoteCountTable.total] }
 
     /** Batched all-time totals for [playerNames] keyed by lowercased player name. Call inside a transaction. */
     fun totals(playerNames: Collection<String>): Map<String, Long> {
@@ -161,6 +160,8 @@ object VoteCountRepository {
         }
         return result
     }
+
+    private const val MAX_PLAYER = 64
 
     /** The length of the service column. */
     private const val MAX_SERVICE = 64

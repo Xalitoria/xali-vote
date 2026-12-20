@@ -1,13 +1,13 @@
 package mc.xalitoria.vote.paper
 
-import com.xalitoria.util.bukkit.runTask
 import com.charleskorn.kaml.Yaml
 import com.charleskorn.kaml.YamlConfiguration
 import com.charleskorn.kaml.YamlNamingStrategy
-import com.xalitoria.util.bukkit.coroutineScope
-import com.xalitoria.util.bukkit.forwardingSecret
-import com.xalitoria.util.bukkit.register
-import com.xalitoria.util.bukkit.runConsoleCommand
+import com.xalitoria.util.paper.coroutineScope
+import com.xalitoria.util.paper.forwardingSecret
+import com.xalitoria.util.paper.register
+import com.xalitoria.util.paper.runConsoleCommand
+import com.xalitoria.util.paper.runTask
 import com.xalitoria.util.config.YamlFile
 import com.xalitoria.vote.VoteFlow
 import com.xalitoria.vote.VoteHost
@@ -19,9 +19,12 @@ import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.usableLinks
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -75,6 +78,7 @@ class XaliVote : JavaPlugin(), VoteHost {
     private val voteListener = VoteListener(this)
     private var webhook: VoteWebhook? = null
     private var webhookPort: Int? = null
+    private var webhookHost: String? = null
     private var expansion: VoteExpansion? = null
     private var debugging = false
 
@@ -163,13 +167,14 @@ class XaliVote : JavaPlugin(), VoteHost {
         webhook?.stop()
         webhook = null
         webhookPort = null
+        webhookHost = null
         proxyLink?.stop()
         expansion?.unregister()
         if (::scope.isInitialized) {
             scope.cancel("XaliVote disabling")
-            kotlinx.coroutines.runBlocking {
-                kotlinx.coroutines.withTimeoutOrNull(5_000L) {
-                    scope.coroutineContext[kotlinx.coroutines.Job]?.cancelAndJoin()
+            runBlocking {
+                withTimeoutOrNull(5_000L) {
+                    scope.coroutineContext[Job]?.cancelAndJoin()
                 }
             }
         }
@@ -222,12 +227,13 @@ class XaliVote : JavaPlugin(), VoteHost {
 
     /** Works out the links and the Server Links screen from what is in force. */
     private fun applySettings() {
-        val source = shared?.links ?: voteConfig.links
-        links = usableLinks(source) { logger.warning("Link '${it.name}' has no name or no http(s) address (${it.url}), so it is left out") }
+        links = usableLinks(shared?.links ?: voteConfig.links) {
+            logger.warning("Link '${it.name}' has no name or no http(s) address (${it.url}), so it is left out")
+        }
         serverLinkSync.apply(links, shared?.serverLinks ?: voteConfig.serverLinks)
     }
 
-    /** Starts, restarts, or stops the HTTP webhook based on `webhook.enabled`, `webhook.port`, and a non-blank `webhook.secret`. */
+    /** Starts, restarts, or stops the HTTP webhook based on `webhook.enabled`, `webhook.host`, `webhook.port`, and a non-blank `webhook.secret`. */
     private fun enableWebhook() {
         val settings = voteConfig.webhook
         if (!settings.enabled) {
@@ -235,6 +241,7 @@ class XaliVote : JavaPlugin(), VoteHost {
                 webhook?.stop()
                 webhook = null
                 webhookPort = null
+                webhookHost = null
                 logger.info("webhook.enabled is off: webhook stopped")
             }
             return
@@ -244,31 +251,36 @@ class XaliVote : JavaPlugin(), VoteHost {
                 webhook?.stop()
                 webhook = null
                 webhookPort = null
+                webhookHost = null
             }
             logger.severe("webhook.enabled is on, but webhook.secret is empty: refusing to start the webhook; set webhook.secret and reload")
             return
         }
-        if (webhook != null && webhookPort == settings.port) return
+        val bindHost = settings.host.trim()
+        if (webhook != null && webhookPort == settings.port && webhookHost == bindHost) return
         webhook?.stop()
         webhook = null
         webhookPort = null
+        webhookHost = null
         try {
             val server = VoteWebhook(this, voteListener)
-            if (server.start(settings.port)) {
+            if (server.start(settings.port, bindHost)) {
                 webhook = server
                 webhookPort = settings.port
-                logger.info("Webhook listening on port ${settings.port}")
+                webhookHost = bindHost
+                logger.info("Webhook listening on $bindHost:${settings.port}")
+                if (bindHost in setOf("0.0.0.0", "::", "*"))
+                    logger.warning("webhook.host is bound to $bindHost (all interfaces); restrict webhook.host (e.g. 127.0.0.1 behind a reverse proxy) or firewall port ${settings.port}")
             }
         } catch (e: Exception) {
             // NuVotifier's own default port is the same as this one's, which is the usual reason.
-            logger.severe("The webhook could not listen on port ${settings.port} (${e.message}), so it is off; set webhook.port to a free one")
+            logger.severe("The webhook could not listen on $bindHost:${settings.port} (${e.message}), so it is off; set webhook.port to a free one")
         }
     }
 
     /** Starts or stops the link to the proxy plugin by what `proxy.enabled` says and whether Velocity forwarding is set up. */
     private fun enableProxy() {
-        val wanted = voteConfig.proxy.enabled
-        if (!wanted) {
+        if (!voteConfig.proxy.enabled) {
             if (proxyLink != null) logger.info("proxy.enabled is off: this server uses its own links and party again")
             proxyLink?.stop()
             proxyLink = null
@@ -286,16 +298,14 @@ class XaliVote : JavaPlugin(), VoteHost {
         shared = link.saved()
         logger.info(
             "Velocity forwarding found: the links and the party come from the proxy plugin" +
-                (if (shared == null) " once a player brings them (until then this server's own are used)" else " (the last it shared are in use)"),
+                if (shared == null) " once a player brings them (until then this server's own are used)" else " (the last it shared are in use)"
         )
     }
 
     private fun enableHooks() {
         redeem.warnIfMissing()
         val pm = server.pluginManager
-        if (expansion == null && pm.isPluginEnabled("PlaceholderAPI")) {
-            expansion = VoteExpansion(this).also { it.register() }
-        }
+        if (expansion == null && pm.isPluginEnabled("PlaceholderAPI")) expansion = VoteExpansion(this).also { it.register() }
         val settings = voteConfig.menu
         if (!settings.enabled) {
             if (menu != null) logger.info("menu.enabled is off: /vote lists the links in chat. XaliMenu keeps the menus until the server restarts.")
@@ -337,7 +347,7 @@ class XaliVote : JavaPlugin(), VoteHost {
                     } else {
                         "$file was written by an earlier XaliVote and is not used any more: the menu opened is $shipped. " +
                             if (left.oldDefault) "It is an old default that XaliMenu cannot draw (layout and legend became matrix): delete it." else "Delete it, or keep it as your own menu and set $key to \"${left.file}\"."
-                    },
+                    }
                 )
             }
         } catch (e: Exception) {

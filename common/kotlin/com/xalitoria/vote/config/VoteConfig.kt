@@ -31,6 +31,7 @@ data class VoteConfig(
         top.clock()
         require(party.votes >= 1) { "party.votes must be at least 1" }
         require(webhook.port in 1..65535) { "webhook.port must be between 1 and 65535" }
+        require(webhook.host.isNotBlank()) { "webhook.host must not be blank" }
     }
 
     /** Built-in HTTP vote webhook listener settings. */
@@ -39,9 +40,10 @@ data class VoteConfig(
         val enabled: Boolean = false,
         val port: Int = 8192,
         val secret: String = "",
+        val host: String = "0.0.0.0",
     ) {
         override fun toString(): String =
-            "Webhook(enabled=$enabled, port=$port, secret=${if (secret.isBlank()) "<empty>" else "<redacted>"})"
+            "Webhook(enabled=$enabled, port=$port, host=$host, secret=${if (secret.isBlank()) "<empty>" else "<redacted>"})"
     }
 
     /** A place where a player can vote. [url] must be an http or https address. */

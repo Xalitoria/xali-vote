@@ -1,8 +1,8 @@
 package mc.xalitoria.vote.paper.external
 
 import com.xalitoria.util.time.Period
-import me.clip.placeholderapi.expansion.PlaceholderExpansion
 import mc.xalitoria.vote.paper.XaliVote
+import me.clip.placeholderapi.expansion.PlaceholderExpansion
 import org.bukkit.OfflinePlayer
 
 /**
@@ -24,7 +24,7 @@ import org.bukkit.OfflinePlayer
  */
 class VoteExpansion(private val plugin: XaliVote) : PlaceholderExpansion() {
     override fun getIdentifier() = "xvote"
-    override fun getAuthor() = "audizian"
+    override fun getAuthor() = "Xalitoria"
     override fun getVersion() = plugin.pluginMeta.version
     override fun persist() = true
 

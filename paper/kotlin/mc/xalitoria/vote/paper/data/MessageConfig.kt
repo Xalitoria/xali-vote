@@ -1,12 +1,15 @@
 package mc.xalitoria.vote.paper.data
 
-import com.xalitoria.util.message.PageMeta
-import com.xalitoria.util.message.SafeFiller
+import com.xalitoria.util.strings.PageMeta
+import com.xalitoria.util.strings.SafeFiller
 import com.xalitoria.util.time.Period
 import kotlinx.serialization.Serializable
+import com.xalitoria.util.strings.CommandMessages
+import com.xalitoria.util.strings.Heading
+import com.xalitoria.util.strings.PeriodLabels
 
 /** What every heading starts with: the same colors in every Xali plugin. */
-private const val HEAD = "{#a0a>}&lXALI{#fff<}&f&lVOTE &7>"
+private const val HEAD = "${Heading.PREFIX}VOTE${Heading.SUFFIX}"
 
 /** Strips characters that could break out of a quoted MiniMessage click argument such as `<click:run_command:'/{command}'>`. */
 private fun sanitizeCommand(command: String): String = command.filterNot { it in "'\"\\<>\r\n" }
@@ -23,15 +26,15 @@ data class MessageConfig(
     val linkOpened: String = "&aOpen it here: &f{url}",
     val topHeader: String = "$HEAD &dTop voters",
     val topHeaderPeriod: String = "$HEAD &dTop voters, {period}",
-    val periodDay: String = "today",
-    val periodWeek: String = "this week",
-    val periodMonth: String = "this month",
-    val periodYear: String = "this year",
-    val periodRollingDay: String = "in the last 24 hours",
-    val periodRollingWeek: String = "in the last 7 days",
-    val periodRollingMonth: String = "in the last 30 days",
-    val periodRollingYear: String = "in the last 365 days",
-    val periodAll: String = "of all time",
+    val periodDay: String = PeriodLabels.DAY,
+    val periodWeek: String = PeriodLabels.WEEK,
+    val periodMonth: String = PeriodLabels.MONTH,
+    val periodYear: String = PeriodLabels.YEAR,
+    val periodRollingDay: String = PeriodLabels.ROLLING_DAY,
+    val periodRollingWeek: String = PeriodLabels.ROLLING_WEEK,
+    val periodRollingMonth: String = PeriodLabels.ROLLING_MONTH,
+    val periodRollingYear: String = PeriodLabels.ROLLING_YEAR,
+    val periodAll: String = PeriodLabels.ALL,
     val topLine: String = "&d#{position} &f{name} &7- {votes|number} {votes|plural:vote,votes}",
     val topEmpty: String = "Nobody has voted yet.",
     val topYours: String = "",
@@ -42,13 +45,13 @@ data class MessageConfig(
     val partyFooter: String = "",
     val partyOff: String = "There is no vote party on this server.",
     val noMenu: String = "There is no menu, so here is the list instead.",
-    val menusReset: String = "Reset to the shipped version: {menus}. A file that was there is kept beside it as .conf.bak.",
-    val menusCurrent: String = "Nothing to reset: that is already the shipped version.",
-    val menusUnknown: String = "There is no menu {name}. The menus: {menus}.",
+    val menusReset: String = CommandMessages.MENUS_RESET,
+    val menusCurrent: String = CommandMessages.MENUS_CURRENT,
+    val menusUnknown: String = CommandMessages.MENUS_UNKNOWN_BY_NAME,
     val menusUnavailable: String = "The menus are not turned on, or XaliMenu is not installed.",
-    val notPlayer: String = "You must be a player to use this command.",
+    val notPlayer: String = CommandMessages.PLAYER_ONLY,
     val unknownPlayer: String = "{name} has never voted.",
-    val unknownPeriod: String = "Unknown period: {period}",
+    val unknownPeriod: String = CommandMessages.UNKNOWN_PERIOD,
     val databaseFailed: String = "Could not read the votes; see the console.",
     val reloaded: String = "Configuration reloaded: {links|number} {links|plural:link,links}, party {party}, proxy {proxy}.",
     val reloadFailed: String = "The configuration was not reloaded: {error}",
@@ -68,9 +71,9 @@ data class MessageConfig(
                 RAW_KEYS,
                 page,
                 command,
-                "period" to period,
+                "period"     to period,
                 "period_key" to periodKey,
-                "label" to label,
+                "label"      to label,
                 *extra,
             )
         }
@@ -94,11 +97,11 @@ data class MessageConfig(
             return filler.fillExcept(
                 template,
                 RAW_KEYS,
-                "progress" to progress,
-                "votes" to votes,
+                "progress"  to progress,
+                "votes"     to votes,
                 "remaining" to remaining,
-                "parties" to parties,
-                "label" to label,
+                "parties"   to parties,
+                "label"   to label,
                 "command" to sanitizeCommand(command),
             )
         }
@@ -129,19 +132,19 @@ data class MessageConfig(
             return filler.fillExcept(
                 template,
                 RAW_KEYS,
-                "name" to name,
-                "player" to name,
-                "votes" to votes,
+                "name"     to name,
+                "player"   to name,
+                "votes"    to votes,
                 "position" to (if (position > 0) position else ""),
-                "day" to day,
-                "week" to week,
+                "day"   to day,
+                "week"  to week,
                 "month" to month,
-                "year" to year,
-                "rolling_day" to rollingDay,
-                "rolling_week" to rollingWeek,
+                "year"  to year,
+                "rolling_day"   to rollingDay,
+                "rolling_week"  to rollingWeek,
                 "rolling_month" to rollingMonth,
-                "rolling_year" to rollingYear,
-                "label" to label,
+                "rolling_year"  to rollingYear,
+                "label"   to label,
                 "command" to sanitizeCommand(command),
             )
         }
@@ -152,21 +155,45 @@ data class MessageConfig(
     }
 
     fun linksHeader(filler: SafeFiller, count: Int, label: String = "", command: String = ""): String =
-        if (linksHeader.isBlank()) "" else filler.fillExcept(linksHeader, setOf("command"), "count" to count, "label" to label, "command" to sanitizeCommand(command))
+        if (linksHeader.isBlank()) "" else filler.fillExcept(
+            linksHeader,
+            setOf("command"),
+            "count"   to count,
+            "label"   to label,
+            "command" to sanitizeCommand(command),
+        )
 
     fun linksFooter(filler: SafeFiller, count: Int, label: String = "", command: String = ""): String =
-        if (linksFooter.isBlank()) "" else filler.fillExcept(linksFooter, setOf("command"), "count" to count, "label" to label, "command" to sanitizeCommand(command))
+        if (linksFooter.isBlank()) "" else filler.fillExcept(
+            linksFooter,
+            setOf("command"),
+            "count"   to count,
+            "label"   to label,
+            "command" to sanitizeCommand(command),
+        )
 
     fun topHeader(filler: SafeFiller, context: TopContext, explicitPeriod: Boolean): String =
         context.fill(filler, if (explicitPeriod) topHeaderPeriod else topHeader)
 
-    fun topLine(filler: SafeFiller, position: Int, name: String, votes: Long, context: TopContext): String =
-        context.fill(filler, topLine, "position" to position, "name" to name, "player" to name, "votes" to votes)
+    fun topLine(filler: SafeFiller, position: Int, name: String, votes: Long, context: TopContext): String = context.fill(
+        filler,
+        topLine,
+        "position" to position,
+        "name"     to name,
+        "player"   to name,
+        "votes"    to votes,
+    )
 
     fun topEmpty(filler: SafeFiller, context: TopContext): String = context.fill(filler, topEmpty)
 
-    fun topYours(filler: SafeFiller, position: Int, name: String, votes: Long, context: TopContext): String =
-        context.fill(filler, topYours, "position" to position, "name" to name, "player" to name, "votes" to votes)
+    fun topYours(filler: SafeFiller, position: Int, name: String, votes: Long, context: TopContext): String = context.fill(
+        filler,
+        topYours,
+        "position" to position,
+        "name"     to name,
+        "player"   to name,
+        "votes"    to votes,
+    )
 
     fun topFooter(filler: SafeFiller, context: TopContext): String = context.fill(filler, topFooter)
 

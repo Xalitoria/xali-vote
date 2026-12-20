@@ -25,8 +25,8 @@ fun resolveCommands(
     return firing
         .filter { rewards[it]?.exclude.orEmpty().none(firing::contains) }
         .flatMap { key ->
-            val entry = rewards[key] ?: return@flatMap listOf()
-            val vouchers = if (voucher == null) listOf() else entry.vouchers.mapNotNull { if (it.value > 0) voucher(it.key, it.value) else null }
+            val entry = rewards[key] ?: return@flatMap []
+            val vouchers = voucher?.let { give -> entry.vouchers.mapNotNull { if (it.value > 0) give(it.key, it.value) else null } }.orEmpty()
             entry.commands + vouchers
         }
 }
@@ -34,5 +34,5 @@ fun resolveCommands(
 /** Returns the default starter reward rules written to `rewards.yml` on first start. */
 fun defaultRewardsConfig(): Map<String, RewardEntry> = mapOf(
     "basic-vote" to RewardEntry(every = 1, exclude = ["milestone"]),
-    "milestone" to RewardEntry(after = 10L, every = 5),
+    "milestone"  to RewardEntry(after = 10L, every = 5),
 )

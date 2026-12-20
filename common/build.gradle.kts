@@ -11,18 +11,18 @@ dependencies {
     compileOnly(libs.kaml)
     compileOnly(libs.bundles.exposed)
     compileOnly(libs.hikaricp)
-    compileOnly(libs.xalicraft.database)
-    compileOnly(libs.xalicraft.util.common)
-    compileOnly(libs.xalicraft.link)
+    compileOnly(libs.xali.util.database)
+    compileOnly(libs.xali.util.common)
+    compileOnly(libs.xali.util.link)
 
     testImplementation(libs.kotlinx.coroutines)
     testImplementation(libs.kotlinx.serialization)
     testImplementation(libs.kaml)
     testImplementation(libs.bundles.exposed)
-    testImplementation(libs.xalicraft.database)
+    testImplementation(libs.xali.util.database)
     testImplementation(libs.hikaricp)
-    testImplementation(libs.xalicraft.util.common)
-    testImplementation(libs.xalicraft.link)
+    testImplementation(libs.xali.util.common)
+    testImplementation(libs.xali.util.link)
 }
 
 tasks.test {

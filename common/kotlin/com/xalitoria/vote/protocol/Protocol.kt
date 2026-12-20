@@ -47,7 +47,7 @@ object Protocol {
     /** The most links, so that [Message.Settings] always fits a frame. */
     const val MAX_LINKS = 40
 
-    private val frames = SignedFrames(MAX_FRAME, MAX_SKEW_MILLIS)
+    private val frames = SignedFrames(MAX_FRAME, MAX_SKEW_MILLIS, domain = CHANNEL, replayProtection = true)
 
     // The numbers are part of the wire format: only ever add to the end.
     private const val SETTINGS = 0

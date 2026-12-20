@@ -8,6 +8,7 @@ import com.velocitypowered.api.proxy.ServerConnection
 import com.velocitypowered.api.proxy.messages.MinecraftChannelIdentifier
 import com.velocitypowered.api.util.ServerLink
 import com.xalitoria.util.message.toComponent
+import com.xalitoria.vote.config.VoteConfig
 import com.xalitoria.vote.protocol.Message
 import com.xalitoria.vote.protocol.Protocol
 import com.xalitoria.vote.usableLinks
@@ -99,7 +100,7 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
         serverLinks(player)
     }
 
-    private class CachedLinks(val source: com.xalitoria.vote.config.VoteConfig, val links: List<ServerLink>)
+    private class CachedLinks(val source: VoteConfig, val links: List<ServerLink>)
 
     @Volatile
     private var cachedLinks: CachedLinks? = null
@@ -107,10 +108,7 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
     /** Puts the vote links in the player's Server Links screen when `server-links.enabled` is on. */
     private fun serverLinks(player: Player) {
         val config = plugin.voteConfig
-        if (!config.serverLinks.enabled) {
-            player.setServerLinks(emptyList())
-            return
-        }
+        if (!config.serverLinks.enabled) return player.setServerLinks(emptyList())
         val cur = cachedLinks
         val links = if (cur != null && cur.source === config) {
             cur.links
@@ -131,7 +129,7 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
         val source = event.source as? ServerConnection ?: return
         val data = event.data
         val message = Protocol.open(secret, data) ?: return
-        if (message is Message.Party && !markPartyRelayed(message.number)) return
+        if (!mayRelayFromBackend(message) || !markPartyRelayed((message as Message.Party).number)) return
         val origin = source.serverInfo.name
         for (target in plugin.server.allServers) {
             if (target.serverInfo.name == origin || target.playersConnected.isEmpty()) continue
@@ -139,8 +137,11 @@ class Relay(private val plugin: XaliVote, private val secret: String) {
         }
     }
 
-    private companion object {
+    internal companion object {
         const val DEBOUNCE_MILLIS = 5_000L
         const val MAX_RELAYED_PARTIES = 128
+
+        /** Backends may only ask the proxy to relay party announcements, never overwrite proxy-owned settings. */
+        internal fun mayRelayFromBackend(message: Message): Boolean = message is Message.Party
     }
 }

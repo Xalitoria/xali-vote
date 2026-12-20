@@ -10,7 +10,6 @@ import org.bukkit.event.player.PlayerQuitEvent
 
 /** Paper listener that claims queued offline votes and refreshes per-player board cache on join/quit. */
 class JoinListener(private val plugin: XaliVote) : Listener {
-
     @EventHandler(priority = EventPriority.MONITOR)
     fun onJoin(event: PlayerJoinEvent) {
         val playerName = event.player.name

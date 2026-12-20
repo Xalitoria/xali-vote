@@ -27,9 +27,7 @@ import java.util.concurrent.atomic.AtomicReference
 class VoteStaffChannel : StaffChannelProvider {
     override fun id(): String = ID
 
-    override fun channels(): List<StaffChannelInfo> = listOf(
-        StaffChannelInfo.of(CHANNEL, "Votes", PERMISSION),
-    )
+    override fun channels(): List<StaffChannelInfo> = [StaffChannelInfo.of(CHANNEL, "Votes", PERMISSION)]
 
     companion object {
         const val ID = "xalivote"
@@ -84,11 +82,9 @@ class VoteStaffValues(
     /** Updates cached vote total for any cached UUID matching [name] and invalidates party progress so the next read refreshes. */
     fun recordVote(name: String, total: Long) {
         val now = clock()
-        for ([uuid, cached] in players) {
-            if (cached.snapshot.name.equals(name, ignoreCase = true)) {
+        for ([uuid, cached] in players)
+            if (cached.snapshot.name.equals(name, ignoreCase = true))
                 players[uuid] = CachedPlayer(cached.snapshot.copy(total = total), now)
-            }
-        }
         // Party progress just changed; mark stale so the next refresh picks up the new count.
         party.get()?.let { party.compareAndSet(it, CachedParty(it.status, it.loadedAt, stale = true)) }
     }
@@ -111,9 +107,7 @@ class VoteStaffValues(
     private fun partySnapshot(): PartyRepository.Status? {
         val now = clock()
         val cached = party.get()
-        if (cached == null || cached.stale || now - cached.loadedAt >= ttlMillis) {
-            triggerPartyLoad(cold = cached == null)
-        }
+        if (cached == null || cached.stale || now - cached.loadedAt >= ttlMillis) triggerPartyLoad(cold = cached == null)
         return cached?.status
     }
 
@@ -126,9 +120,8 @@ class VoteStaffValues(
                     val now = clock()
                     if (players.size >= MAX_CACHED) {
                         players.entries.removeIf { now - it.value.loadedAt > EVICT_MILLIS }
-                        if (players.size >= MAX_CACHED) {
+                        if (players.size >= MAX_CACHED)
                             players.entries.minByOrNull { it.value.loadedAt }?.let { players.remove(it.key) }
-                        }
                     }
                     players[player] = CachedPlayer(snapshot, now)
                     if (cold) onLoaded()
@@ -166,12 +159,12 @@ class VoteStaffValues(
         private const val EVICT_MILLIS = 600_000L
         private const val MAX_CACHED = 512
 
-        val VALUES: List<StaffValueInfo> = listOf(
+        val VALUES: List<StaffValueInfo> = [
             StaffValueInfo.of("votes-total", "All-time vote count of the player"),
             StaffValueInfo.of("votes-pending", "Whether the player has unclaimed offline votes"),
             StaffValueInfo.of("votes-party", "Current vote party progress (or off)"),
             StaffValueInfo.of("votes-parties", "Total vote parties triggered"),
-        )
+        ]
 
         fun queryPlayer(name: String): PlayerSnapshot = runBlocking {
             dbQuery {
@@ -195,14 +188,13 @@ object StaffHook {
 
     fun register(proxy: ProxyServer, plugin: XaliVote) {
         unregister()
-        val channel = VoteStaffChannel()
         val values = VoteStaffValues(
             playerName = { uuid -> proxy.getPlayer(uuid).map { it.username }.orElse(null) },
             partyConfig = { plugin.party },
             schedule = { task -> proxy.scheduler.buildTask(plugin.loader, task).schedule() },
         )
         valueProvider = values
-        channelRegistration = StaffChannelRegistry.register(channel)
+        channelRegistration = StaffChannelRegistry.register(VoteStaffChannel())
         valueRegistration = StaffValues.register(values)
     }
 

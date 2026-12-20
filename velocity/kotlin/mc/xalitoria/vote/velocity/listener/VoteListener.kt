@@ -7,7 +7,6 @@ import mc.xalitoria.vote.velocity.XaliVote
 
 /** Velocity listener forwarding incoming NuVotifier [VotifierEvent]s into [XaliVote.flow]. */
 class VoteListener(private val plugin: XaliVote) {
-
     @Subscribe
     fun onVote(event: VotifierEvent) {
         val vote = event.vote

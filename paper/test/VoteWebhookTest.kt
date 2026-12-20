@@ -1,6 +1,7 @@
 import com.xalitoria.vote.config.VoteConfig
 import kotlinx.coroutines.runBlocking
 import mc.xalitoria.vote.paper.http.VoteWebhook
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -8,6 +9,7 @@ import java.net.http.HttpResponse
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -47,73 +49,49 @@ class VoteWebhookTest {
             val port = assertNotNull(webhook.boundPort())
 
             // Missing secret in JSON body -> 401
-            val missing = post(port, """{"username":"Steve","serviceName":"example.com"}""")
-            assertEquals(401, missing.statusCode())
+            assertEquals(401, post(port, """{"username":"Steve","serviceName":"example.com"}""").statusCode())
 
             // Wrong secret in JSON body -> 401
-            val wrong = post(port, """{"username":"Steve","serviceName":"example.com","secret":"wrong"}""")
-            assertEquals(401, wrong.statusCode())
+            assertEquals(401, post(port, """{"username":"Steve","serviceName":"example.com","secret":"wrong"}""").statusCode())
 
             // Valid secret in JSON body -> 200
-            val bodyAuth = post(port, """{"username":"Steve","serviceName":"example.com","address":"203.0.113.5","secret":"s3cr3t-token"}""")
-            assertEquals(200, bodyAuth.statusCode())
+            assertEquals(200, post(port, """{"username":"Steve","serviceName":"example.com","address":"203.0.113.5","secret":"s3cr3t-token"}""").statusCode())
 
             // Valid Bearer token header -> 200
-            val bearerAuth = post(
-                port,
-                """{"username":"Alex","serviceName":"top.example"}""",
-                "Authorization" to "Bearer s3cr3t-token",
-            )
-            assertEquals(200, bearerAuth.statusCode())
+            assertEquals(200, post(port, """{"username":"Alex","serviceName":"top.example"}""", "Authorization" to "Bearer s3cr3t-token").statusCode())
 
             // Valid X-Webhook-Secret header -> 200
-            val headerAuth = post(
-                port,
-                """{"username":"Carol","serviceName":"list.example"}""",
-                VoteWebhook.SECRET_HEADER to "s3cr3t-token",
-            )
-            assertEquals(200, headerAuth.statusCode())
+            assertEquals(200, post(port, """{"username":"Carol","serviceName":"list.example"}""", VoteWebhook.SECRET_HEADER to "s3cr3t-token").statusCode())
 
             // Wrong Authorization header even with valid body secret -> 401
-            val badBearer = post(
-                port,
-                """{"username":"Eve","serviceName":"example.com","secret":"s3cr3t-token"}""",
-                "Authorization" to "Bearer nope",
+            assertEquals(
+                401,
+                post(port, """{"username":"Eve","serviceName":"example.com","secret":"s3cr3t-token"}""", "Authorization" to "Bearer nope").statusCode(),
             )
-            assertEquals(401, badBearer.statusCode())
 
             // Non-Bearer Authorization scheme -> 401
-            val basicAuth = post(
-                port,
-                """{"username":"Eve","serviceName":"example.com","secret":"s3cr3t-token"}""",
-                "Authorization" to "Basic dXNlcjpwYXNz",
+            assertEquals(
+                401,
+                post(port, """{"username":"Eve","serviceName":"example.com","secret":"s3cr3t-token"}""", "Authorization" to "Basic dXNlcjpwYXNz").statusCode(),
             )
-            assertEquals(401, basicAuth.statusCode())
 
             // Valid header + conflicting body secret -> 401
-            val conflict = post(
-                port,
-                """{"username":"Eve","serviceName":"example.com","secret":"wrong"}""",
-                "Authorization" to "Bearer s3cr3t-token",
+            assertEquals(
+                401,
+                post(port, """{"username":"Eve","serviceName":"example.com","secret":"wrong"}""", "Authorization" to "Bearer s3cr3t-token").statusCode(),
             )
-            assertEquals(401, conflict.statusCode())
 
             // Blank username / serviceName with valid secret -> 400
-            val blankUser = post(port, """{"username":"   ","serviceName":"example.com","secret":"s3cr3t-token"}""")
-            assertEquals(400, blankUser.statusCode())
-            val blankService = post(port, """{"username":"Steve","serviceName":"","secret":"s3cr3t-token"}""")
-            assertEquals(400, blankService.statusCode())
+            assertEquals(400, post(port, """{"username":"   ","serviceName":"example.com","secret":"s3cr3t-token"}""").statusCode())
+            assertEquals(400, post(port, """{"username":"Steve","serviceName":"","secret":"s3cr3t-token"}""").statusCode())
 
             // Malformed JSON with valid header -> 400
-            val badJson = post(port, """{not json""", "Authorization" to "Bearer s3cr3t-token")
-            assertEquals(400, badJson.statusCode())
+            assertEquals(400, post(port, """{not json""", "Authorization" to "Bearer s3cr3t-token").statusCode())
 
             // Fail-closed if configured secret becomes blank at runtime -> 401
             configuredSecret = ""
-            val emptied = post(port, """{"username":"Eve","serviceName":"example.com"}""")
-            assertEquals(401, emptied.statusCode())
-            val emptiedWithOld = post(port, """{"username":"Eve","serviceName":"example.com","secret":"s3cr3t-token"}""")
-            assertEquals(401, emptiedWithOld.statusCode())
+            assertEquals(401, post(port, """{"username":"Eve","serviceName":"example.com"}""").statusCode())
+            assertEquals(401, post(port, """{"username":"Eve","serviceName":"example.com","secret":"s3cr3t-token"}""").statusCode())
 
             assertEquals(
                 [
@@ -134,5 +112,47 @@ class VoteWebhookTest {
         assertFalse("top-secret-value" in cfg.toString())
         assertTrue("<redacted>" in cfg.toString())
         assertTrue("<empty>" in VoteConfig.Webhook().toString())
+    }
+
+    @Test
+    fun `blank webhook host fails config validation`() {
+        assertFailsWith<IllegalArgumentException> {
+            VoteConfig(webhook = VoteConfig.Webhook(host = "   ")).validate()
+        }
+    }
+
+    @Test
+    fun `slow request body times out with HTTP 408`() = runBlocking<Unit> {
+        val webhook = VoteWebhook(
+            expectedSecret = { "s3cr3t-token" },
+            onVote = { _, _, _ -> },
+            bodyReadTimeoutMs = 400L,
+            idleTimeoutSeconds = 2,
+        )
+        assertTrue(webhook.start(port = 0, host = "127.0.0.1"))
+        try {
+            val port = assertNotNull(webhook.boundPort())
+            Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 5_000
+                val out = socket.getOutputStream()
+                out.write(
+                    (
+                        "POST /vote HTTP/1.1\r\n" +
+                            "Host: 127.0.0.1:$port\r\n" +
+                            "Authorization: Bearer s3cr3t-token\r\n" +
+                            "Content-Type: application/json\r\n" +
+                            "Content-Length: 100\r\n" +
+                            "\r\n" +
+                            "{\"username\":\"Steve\""
+                        ).toByteArray(Charsets.US_ASCII)
+                )
+                out.flush()
+                val statusLine = socket.getInputStream().bufferedReader().readLine()
+                assertNotNull(statusLine)
+                assertTrue("408" in statusLine, "Expected HTTP 408 response, got: $statusLine")
+            }
+        } finally {
+            webhook.stop()
+        }
     }
 }

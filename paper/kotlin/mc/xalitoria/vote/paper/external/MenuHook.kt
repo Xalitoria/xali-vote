@@ -1,7 +1,7 @@
 package mc.xalitoria.vote.paper.external
 
-import com.xalitoria.util.message.LocalizedPlaceholders
-import com.xalitoria.util.bukkit.runTask
+import com.xalitoria.util.paper.runTask
+import com.xalitoria.util.strings.LocalizedPlaceholders
 import com.xalitoria.vote.webAddress
 import mc.xalitoria.vote.paper.XaliVote
 import net.kyori.adventure.text.event.ClickEvent
@@ -10,6 +10,7 @@ import net.xalitoria.menu.Catalog
 import net.xalitoria.menu.MenuContext
 import net.xalitoria.menu.XaliMenuApi
 import org.bukkit.entity.Player
+import java.nio.file.Path
 
 /**
  * XaliMenu's side of this plugin. It is only made when `menu.enabled` is on and XaliMenu is installed, because it loads XaliMenu's
@@ -34,7 +35,7 @@ class MenuHook(private val plugin: XaliVote) {
     }
 
     /** The folder this plugin keeps its menus in, which XaliMenu reads as the namespace `xalivote`. */
-    val menuFolder: java.nio.file.Path get() = plugin.dataPath.resolve("menus")
+    val menuFolder: Path get() = plugin.dataPath.resolve("menus")
 
     /** Has XaliMenu read [menuFolder] (the menus are `xalivote:vote` and `xalivote:top`). Returns the namespace in effect. */
     fun registerMenus(): String = api.registerMenuFolder(plugin, menuFolder.toFile())
@@ -86,10 +87,10 @@ class MenuHook(private val plugin: XaliVote) {
     private class LinkCatalog(private val plugin: XaliVote) : Catalog {
         override fun elements(ctx: MenuContext): List<Map<String, String>> = plugin.links.mapIndexed { index, link ->
             mapOf(
-                "index" to (index + 1).toString(),
-                "name" to link.name,
-                "url" to link.url,
-                "host" to (webAddress(link.url)?.host ?: ""),
+                "index"       to (index + 1).toString(),
+                "name"        to link.name,
+                "url"         to link.url,
+                "host"        to (webAddress(link.url)?.host ?: ""),
                 "description" to link.description,
             )
         }
@@ -99,9 +100,9 @@ class MenuHook(private val plugin: XaliVote) {
         override fun elements(ctx: MenuContext): List<Map<String, String>> = plugin.board.top().map { place ->
             mapOf(
                 "position" to place.position.toString(),
-                "name" to place.name,
-                "votes" to place.votes.toString(),
-                "uuid" to (plugin.server.getOfflinePlayerIfCached(place.name)?.uniqueId?.toString() ?: ""),
+                "name"     to place.name,
+                "votes"    to place.votes.toString(),
+                "uuid"     to (plugin.server.getOfflinePlayerIfCached(place.name)?.uniqueId?.toString() ?: ""),
             )
         }
     }
@@ -124,11 +125,17 @@ class MenuHook(private val plugin: XaliVote) {
 
         /** What an element holds, with an example of each, for the editor. */
         private val LINK_VALUES = mapOf(
-            "index" to "1", "name" to "Minecraft Servers", "url" to "https://example.com/vote", "host" to "example.com",
+            "index"       to "1",
+            "name"        to "Minecraft Servers",
+            "url"         to "https://example.com/vote",
+            "host"        to "example.com",
             "description" to "Once a day",
         )
         private val TOP_VALUES = mapOf(
-            "position" to "1", "name" to "Notch", "votes" to "123", "uuid" to "069a79f4-44e9-4726-a5be-fca90e38aaf5",
+            "position" to "1",
+            "name"     to "Notch",
+            "votes"    to "123",
+            "uuid"     to "069a79f4-44e9-4726-a5be-fca90e38aaf5",
         )
     }
 }

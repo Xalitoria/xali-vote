@@ -1,8 +1,15 @@
+import mc.xalitoria.gradle.repo.githubNuVotifier
+import mc.xalitoria.gradle.repo.mavenPaperMC
 import mc.xalitoria.gradle.sibling
 
 plugins {
     kotlin("plugin.serialization")
     alias(libs.plugins.shadow)
+}
+
+repositories {
+    mavenPaperMC()
+    githubNuVotifier()
 }
 
 // Declared with api, so the proxy downloads the libraries when the plugin loads (Velocity has none of them) and the
@@ -15,9 +22,9 @@ dependencies {
     api(libs.kotlinx.serialization)
     api(libs.kaml)
     api(libs.bundles.exposed)
-    api(libs.xalicraft.database)
-    api(libs.xalicraft.util.velocity)
-    api(libs.xalicraft.link)
+    api(libs.xali.util.database)
+    api(libs.xali.util.velocity)
+    api(libs.xali.util.link)
 
     compileOnly(libs.velocity.api)
     compileOnly(libs.nuvotifier.velocity)

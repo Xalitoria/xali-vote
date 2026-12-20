@@ -12,11 +12,12 @@ import java.util.Locale
 object VoteRepository {
     /** Queues one pending vote for an offline player. Call inside a transaction. */
     fun save(playerName: String, serviceName: String, address: String, voteNumber: Long) {
+        val boundedName = playerName.take(64)
         VoteTable.insert {
-            it[VoteTable.playerName] = playerName
-            it[VoteTable.playerNameLower] = playerName.lowercase(Locale.ROOT)
-            it[VoteTable.serviceName] = serviceName
-            it[VoteTable.address] = address
+            it[VoteTable.playerName] = boundedName
+            it[VoteTable.playerNameLower] = boundedName.lowercase(Locale.ROOT)
+            it[VoteTable.serviceName] = serviceName.take(64)
+            it[VoteTable.address] = address.take(128)
             it[VoteTable.timestamp] = System.currentTimeMillis()
             it[VoteTable.voteNumber] = voteNumber
         }
@@ -33,18 +34,13 @@ object VoteRepository {
             .where { VoteTable.playerNameLower eq target }
             .orderBy(VoteTable.timestamp, SortOrder.ASC)
             .map { it[VoteTable.id] to it[VoteTable.voteNumber] }
-        if (rows.isEmpty()) return emptyList()
+        if (rows.isEmpty()) return []
         val claimed = ArrayList<Long>(rows.size)
-        for ([id, voteNumber] in rows) {
-            if (VoteTable.deleteWhere { VoteTable.id eq id } == 1) {
-                claimed.add(voteNumber)
-            }
-        }
+        for ([id, voteNumber] in rows)
+            if (VoteTable.deleteWhere { VoteTable.id eq id } == 1) claimed.add(voteNumber)
         return claimed
     }
 
-    fun hasPending(playerName: String): Boolean {
-        val target = playerName.lowercase(Locale.ROOT)
-        return VoteTable.select(VoteTable.id).where { VoteTable.playerNameLower eq target }.limit(1).any()
-    }
+    fun hasPending(playerName: String): Boolean =
+        VoteTable.select(VoteTable.id).where { VoteTable.playerNameLower eq playerName.lowercase(Locale.ROOT) }.limit(1).any()
 }

@@ -1,8 +1,17 @@
+import mc.xalitoria.gradle.repo.githubNuVotifier
+import mc.xalitoria.gradle.repo.mavenHelpChat
+import mc.xalitoria.gradle.repo.mavenPaperMC
 import mc.xalitoria.gradle.sibling
 
 plugins {
     kotlin("plugin.serialization")
     alias(libs.plugins.shadow)
+}
+
+repositories {
+    mavenPaperMC()
+    githubNuVotifier()
+    mavenHelpChat()
 }
 
 dependencies {
@@ -14,9 +23,9 @@ dependencies {
     api(libs.kotlinx.serialization)
     api(libs.kaml)
     api(libs.bundles.exposed)
-    api(libs.xalicraft.database)
-    api(libs.xalicraft.util.paper)
-    api(libs.xalicraft.link)
+    api(libs.xali.util.database)
+    api(libs.xali.util.paper)
+    api(libs.xali.util.link)
     api(libs.ktor.server.core)
     api(libs.ktor.server.cio)
     api(libs.ktor.server.content.negotiation)

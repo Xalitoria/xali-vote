@@ -1,8 +1,8 @@
 package com.xalitoria.vote.db
 
+import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.util.database.Databases
 import com.xalitoria.util.database.inTransaction
-import com.xalitoria.util.config.DatabaseConfig
 import com.xalitoria.vote.db.tables.PartyTable
 import com.xalitoria.vote.db.tables.VoteCountTable
 import com.xalitoria.vote.db.tables.VoteLogTable

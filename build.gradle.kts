@@ -16,7 +16,7 @@ subprojects {
         "velocity" -> "mc.xalitoria.vote.velocity"
         else -> error("No group for $path")
     }
-    version = "0.7.3"
+    version = "0.7.4"
 }
 
 tasks.named("build") {
@@ -27,7 +27,8 @@ paper {
     name = "XaliVote"
     main = "mc.xalitoria.vote.paper.XaliVote"
     apiVersion = "1.21"
-    author = "audizian"
+    author = "Xalitoria"
+    authors += "audizian"
     website = "https://github.com/Xalitoria/xali-vote"
     description = "Saves NuVotifier votes, rewards them, runs vote parties and lists the vote links, with XaliMenu, XaliRedeem and PlaceholderAPI hooks."
     load = Load.POSTWORLD
@@ -50,7 +51,8 @@ velocity {
     name = "XaliVote"
     id = "xalivote"
     main = "mc.xalitoria.vote.velocity.XaliVote"
-    author = "audizian"
+    author = "Xalitoria"
+    authors += "audizian"
     url = "https://github.com/Xalitoria/xali-vote"
     description = "Saves NuVotifier votes and dispatches reward commands on player login."
     relocateSources = true

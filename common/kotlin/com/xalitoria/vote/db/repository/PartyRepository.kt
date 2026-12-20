@@ -2,8 +2,8 @@ package com.xalitoria.vote.db.repository
 
 import com.xalitoria.vote.db.tables.PartyTable
 import org.jetbrains.exposed.v1.core.and
-import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.minus
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
@@ -33,18 +33,16 @@ object PartyRepository {
                 it[id] = ROW
                 it[progress] = 1
             }
-            if (inserted.insertedCount == 0) {
-                PartyTable.update({ PartyTable.id eq ROW }) { it[progress] = progress + 1 }
-            }
+            if (inserted.insertedCount == 0) PartyTable.update({ PartyTable.id eq ROW }) { it[progress] = progress + 1 }
         }
         var started = 0
         // More than one only when the setting was lowered below what is already counted; it is all caught up, but not endlessly.
         while (started < MAX_CATCH_UP) {
-            val claimed = PartyTable.update({ (PartyTable.id eq ROW) and (PartyTable.progress greaterEq every.toLong()) }) {
-                it[progress] = progress - every.toLong()
-                it[parties] = parties + 1
-            }
-            if (claimed == 0) break
+            if (PartyTable.update({ (PartyTable.id eq ROW) and (PartyTable.progress greaterEq every.toLong()) }) {
+                    it[progress] = progress - every.toLong()
+                    it[parties] = parties + 1
+                } == 0
+            ) break
             started++
         }
         val row = PartyTable.select(PartyTable.progress, PartyTable.parties).where { PartyTable.id eq ROW }.single()

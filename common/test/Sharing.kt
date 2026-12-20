@@ -25,13 +25,11 @@ class Links {
     @Test
     fun `a link without a name or a usable address is left out and reported`() {
         val bad = mutableListOf<String>()
-        val links = usableLinks(
-            [
-                VoteConfig.Link("Good", " https://a.example/vote "),
-                VoteConfig.Link("", "https://b.example"),
-                VoteConfig.Link("Odd", "ftp://c.example"),
-            ],
-        ) { bad += it.name }
+        val links = usableLinks([
+            VoteConfig.Link("Good", " https://a.example/vote "),
+            VoteConfig.Link("", "https://b.example"),
+            VoteConfig.Link("Odd", "ftp://c.example"),
+        ]) { bad += it.name }
         assertEquals(["Good"], links.map { it.name })
         assertEquals("https://a.example/vote", links.single().url)
         assertEquals(["", "Odd"], bad)
@@ -61,6 +59,7 @@ class Sharing {
         assertNull(Protocol.open(secret, frame, now = 1_000_000 + Protocol.MAX_SKEW_MILLIS + 1))
         assertNull(Protocol.open(secret, frame.copyOf(10), now = 1_000_000))
         assertNotNull(Protocol.open(secret, frame, now = 1_000_000 + Protocol.MAX_SKEW_MILLIS))
+        assertNull(Protocol.open(secret, frame, now = 1_000_000 + Protocol.MAX_SKEW_MILLIS), "replayed frame must be rejected")
     }
 
     @Test
