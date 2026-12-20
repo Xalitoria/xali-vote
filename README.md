@@ -1,10 +1,13 @@
 # XaliVote
 
-**XaliVote** saves NuVotifier votes and dispatches reward commands. A vote for a player who is online runs the rewards at
-once. A vote for a player who is offline is stored and runs when the player joins. Every so many votes it holds a
-[vote party](#vote-party) for everyone who is online. `/vote` lists the places to vote, or opens a menu, and the
-[top voters](#placeholders) are a command, a menu and a set of placeholders. There is a plugin for Paper and one for
-Velocity, built from shared code; behind Velocity the proxy's plugin [shares its settings](#behind-velocity) with the servers.
+**XaliVote** saves NuVotifier votes and runs reward commands on Paper, Folia, and Velocity. Online players get their rewards right away; offline players get them when they next join. Every configured number of votes triggers a server-wide [vote party](#vote-party).
+
+Players can view vote links or open a menu with `/vote`, and check the [top voters](#placeholders) through commands, menus, or placeholders. Behind Velocity, the proxy plugin [shares its settings](#behind-velocity) and coordinates vote parties across all servers.
+
+**AI assistance:** We use AI to help write code, tests, and docs. A human carefully reviews and tests everything before release.
+
+> [!WARNING]
+> **0.x.x versions can break things:** This project is still on a `0.x.x` version and in active development. Configs, commands, APIs, and saved data can change or break between updates, so always back up your server and check the release notes or recent commits before updating.
 
 ## Contents
 
@@ -16,18 +19,22 @@ Velocity, built from shared code; behind Velocity the proxy's plugin [shares its
   [Working with other plugins](#working-with-other-plugins), [Behind Velocity](#behind-velocity), [Webhook](#webhook)
 - [Development](#development)
 - [See also](#see-also)
+- [External resources](#external-resources)
+- [License](#license)
 
 ## Installation
 
 ### Requirements
 
-| Plugin | Needed | Purpose |
+| Software | Needed | Purpose |
 |---|---|---|
+| Paper or Folia 26.x | Yes | The Minecraft server (Java 25; the jar declares `api-version: 1.21` for compatibility). |
+| Velocity 4 | For a network | Optional proxy plugin to share vote links, vote parties, and XaliStaff stats across servers (Java 25). |
 | NuVotifier | Yes | Receives the votes. Loads before XaliVote. |
-| XaliMenu | No | The vote menus and the `xalivote:` [catalogs and action](#xalimenu). Turned on with `menu.enabled` (on by default). It needs PlaceholderAPI too, which it requires itself. |
-| PlaceholderAPI | No | The [`%xvote_...%` placeholders](#placeholders), which the menus and XaliRedeem's `placeholder` conditions read. |
-| XaliRedeem | No | `vouchers` in `rewards.yml`, see [XaliRedeem](#xaliredeem). |
-| [XaliStaff](../staff/README.md) | No | Declares the `vote-spy` channel (`xalivote.admin`), streams live votes and vote parties across the network, and supplies `{votes-total}`, `{votes-pending}`, `{votes-party}` and `{votes-parties}` to `modules.yml` on Velocity, see [XaliStaff](#xalistaff). |
+| XaliMenu | No | The vote menus and `xalivote:` [catalogs and action](#xalimenu). Enabled by `menu.enabled` (on by default); requires PlaceholderAPI as well. |
+| PlaceholderAPI | No | The [`%xvote_...%` placeholders](#placeholders), read by menus and XaliRedeem's `placeholder` conditions. |
+| XaliRedeem | No | Gives vouchers from `vouchers` in `rewards.yml`, see [XaliRedeem](#xaliredeem). |
+| [XaliStaff](../staff/README.md) | No | Declares the `vote-spy` channel (`xalivote.admin`), streams live votes and vote parties across the network, and supplies `{votes-total}`, `{votes-pending}`, `{votes-party}`, and `{votes-parties}` to `modules.yml` on Velocity, see [XaliStaff](#xalistaff). |
 
 ### Modules
 
@@ -71,7 +78,7 @@ and `<prefix>vote_party` stay; delete them to forget the votes. `plugins/XaliVot
 | `plugins/XaliVote/vote.db` | The data, with `database.type: sqlite`. |
 | `plugins/XaliVote/proxy-settings.dat` | The settings the proxy shared last (Paper, behind Velocity). It is written by the plugin; delete it to forget them. |
 
-On Velocity the same files, except the last two, are in `plugins/xalivote/`.
+On Velocity, the same files — except `messages.yml` and `proxy-settings.dat` — live in `plugins/xalivote/`.
 
 A YAML file the plugin writes (the configuration, the language, the rewards; on the proxy too) is written with its defaults when it is missing and
 **never rewritten after**, so your comments and layout stay. A setting or message that a later version adds takes its default
@@ -86,7 +93,8 @@ until you add it yourself; to get a fresh file with everything in it, rename you
 | `database.sqlite.filename` | `vote.db` | The SQLite file. |
 | `database.mysql` | | `host`, `port`, `database`, `username`, `password`, `use-ssl` and `pool-size`. |
 | `webhook.enabled` | `false` | Accept votes over HTTP as well, see [Webhook](#webhook). |
-| `webhook.port` | `8192` | The port the webhook listens on, on all interfaces. NuVotifier listens on 8192 too unless it was told otherwise, so choose another one; if the port is taken the webhook is switched off and the log says so. |
+| `webhook.host` | `0.0.0.0` | Address the webhook binds to. Set `127.0.0.1` when a reverse proxy sits in front on the same host. |
+| `webhook.port` | `8192` | The port the webhook listens on. NuVotifier listens on 8192 too unless it was told otherwise, so choose another one; if the port is taken the webhook is switched off and the log says so. |
 | `webhook.secret` | empty | Shared secret the sender must give. Required when `webhook.enabled` is true: if it is empty or blank, the webhook refuses to start. |
 | `links` | none | The places to vote, a list of `name`, `url` and an optional `description`, see [Vote links](#vote-links). |
 | `server-links.enabled` | `false` | Also put the links in the game's Server Links screen. |
@@ -106,13 +114,10 @@ until you add it yourself; to get a fresh file with everything in it, rename you
 | `menu.write-menus` | `true` | Write the shipped menus that are missing from `plugins/XaliVote/menus`, at start and reload. A file that is there is never changed. |
 | `proxy.enabled` | `true` | Behind Velocity, use the proxy plugin's links and party; on the proxy, tell the servers. See [Behind Velocity](#behind-velocity). |
 
-> [!NOTE]
-> If the database cannot be reached, the plugin logs the error and disables itself.
+If the database cannot be reached, the plugin logs the error and disables itself.
 
 > [!NOTE]
-> The `database` section is the one the other Xali plugins use (`DatabaseConfig` in [util](../util/README.md)). Its keys
-> were `tablePrefix`, `useSsl` and `poolSize` before; a `config.yml` written by an older version has to be changed to the
-> names above, or its values are ignored and the defaults are used. `database.serverName` was never read and is gone.
+> The `database` section uses the same `DatabaseConfig` format as other Xali plugins (see [util](../util/README.md)). Older configs used `tablePrefix`, `useSsl`, and `poolSize`; rename them to `table-prefix`, `use-ssl`, and `pool-size` so they are not ignored. `database.serverName` was never read and has been removed.
 
 ### rewards.yml
 
@@ -145,15 +150,16 @@ The defaults written on the first start hold these two entries without commands.
 
 ### messages.yml
 
-What `/vote` says, one key each (`links-header`, `link-line`, `links-footer`, `top-header`, `top-header-period`, `top-line`, `top-empty`, `top-yours`, `top-footer`, `votes`, `party-header`, `party-progress`, `party-footer`, ...), written with their defaults on
-the first start. Colors, hex and MiniMessage work, and any section left empty `""` is omitted. Every template in a view shares its context placeholders:
+`messages.yml` holds everything `/vote` prints (`links-header`, `link-line`, `link-description`, `link-hover`, `links-footer`, `top-header`, `top-header-period`, `top-line`, `top-empty`, `top-yours`, `top-footer`, `votes`, `party-header`, `party-progress`, `party-footer`, and more). Colors, hex, and MiniMessage work, and any key left empty (`""`) is skipped. Every template in a group shares its placeholders:
 
-- **Top voters (`top-*`)**: `{period}`, `{period_key}`, `{previous_page}`, `{current_page}`, `{next_page}`, `{last_page}`, `{per_page}`, `{elements}`, `{label}`, and `{command}` (for clickable page buttons such as `<click:run_command:'/{command} {next_page}'>>></click>` in `top-header`, `top-header-period`, or `top-footer`), plus `{position}`, `{name}`, `{player}`, and `{votes}` on `top-line` and `top-yours`.
-- **Stats (`votes`)**: `{name}`, `{player}`, `{votes}`, `{position}`, `{day}`, `{week}`, `{month}`, `{year}`, `{rolling_day}`..`{rolling_year}`, `{label}`, and `{command}`.
-- **Party (`party-*`)**: `{progress}`, `{votes}`, `{remaining}`, `{parties}`, `{label}`, and `{command}`.
-- **Links (`links-*`, `link-*`)**: `{count}`, `{name}`, `{url}`, `{description}`, `{label}`, and `{command}`.
+- **Top voters (`top-*`):**
+  - Header, footer, and empty lines: `{period}`, `{period_key}`, `{previous_page}`, `{current_page}`, `{next_page}`, `{last_page}`, `{per_page}`, `{elements}`, `{label}`, `{command}` (supports clickable page buttons like `<click:run_command:'/{command} {next_page}'>>></click>`).
+  - Entry and your-rank lines (`top-line`, `top-yours`): also include `{position}`, `{name}`, `{player}`, `{votes}`.
+- **Stats (`votes`):** `{name}`, `{player}`, `{votes}`, `{position}`, `{day}`, `{week}`, `{month}`, `{year}`, `{rolling_day}`..`{rolling_year}`, `{label}`, `{command}`.
+- **Party (`party-*`):** `{progress}`, `{votes}`, `{remaining}`, `{parties}`, `{label}`, `{command}`.
+- **Links (`links-*`, `link-*`):** `{count}`, `{name}`, `{url}`, `{description}`, `{label}`, `{command}`.
 
-A name or a player's name is shown as it is, never read as formatting.
+Player names and vote site names are shown as plain text, never parsed as formatting.
 
 ## Usage
 
@@ -171,7 +177,7 @@ A name or a player's name is shown as it is, never read as formatting.
 | `/vote party` | `xalivote.use` | How far the [party](#vote-party) is. |
 | `/vote stats [player]` | `xalivote.use` | A player's votes in all; your own without a name. |
 | `/vote admin menus reset [menu]` | `xalivote.admin` | Puts the shipped menu, or both, back, keeping your file as `<name>.conf.bak`. |
-| `/vote reload` | `xalivote.admin` | Reads `config.yml`, `rewards.yml` and `messages.yml` again. A file that does not parse changes nothing and the error is shown. |
+| `/vote reload` | `xalivote.admin` | Reloads `config.yml`, `rewards.yml`, and `messages.yml` (note: root-level command, unlike `/vote admin menus reset`). Invalid files change nothing and print the error. |
 
 Everyone has `xalivote.use` unless a permission plugin takes it away; operators have `xalivote.admin`. On the proxy the only command is
 `/xalivotev` (`xalivote.admin`): it says what is in force, and `/xalivotev reload` reads the files again and tells the servers.
@@ -216,10 +222,7 @@ party:
     - "say Vote party #{party}! Everyone gets a gift."
 ```
 
-`{player}` is the player (in `commands`), `{party}` the number of the party and `{votes}` how many votes make one. Every vote counts,
-also one for a player who is offline. The count is kept in the table `<prefix>vote_party` and raised in the database, so servers
-that share the database count together, and of several that count at the same time exactly one starts each party. Lowering
-`party.votes` below what is already counted starts the parties that were due, one for each.
+In `party.commands`, `{player}` is each online player's name, `{party}` is the party count, and `{votes}` is `party.votes`. Every vote counts toward the party, including votes for offline players. Because `<prefix>vote_party` increments atomically in the shared database, multiple servers count together and exactly one server triggers each party—even if two votes arrive at the same millisecond. Lowering `party.votes` below the current progress immediately triggers any overdue parties.
 
 > [!NOTE]
 > A party that is started by a vote counted on this server is run on this server. Behind Velocity it is [run on every server](#behind-velocity),
@@ -239,6 +242,12 @@ are dropped when nobody has asked for ten minutes.
 | `%xvote_position%`, `%xvote_position_<period>%` | The player's place among the top voters of all time, or of a period; empty when they are not among the `top.size` places kept. |
 | `%xvote_top_name_<n>%`, `%xvote_top_votes_<n>%` | The player in place *n* (from 1) of the top voters, and their votes. Empty past the last. |
 | `%xvote_top_<period>_name_<n>%`, `%xvote_top_<period>_votes_<n>%` | The same for a period: `%xvote_top_week_name_1%`, `%xvote_top_rolling_day_votes_3%`. |
+| `%xvote_party_progress%` | Votes counted toward the next party. |
+| `%xvote_party_needed%` | `party.votes`. |
+| `%xvote_party_remaining%` | Votes still missing before the next party. |
+| `%xvote_parties%` | How many vote parties have happened. |
+| `%xvote_party_enabled%` | `true` or `false`. |
+| `%xvote_links%` | How many vote links are configured. |
 
 #### Periods
 
@@ -250,35 +259,33 @@ Every top is over one period of the server's clock, which is its time zone (or `
 | `rolling_day`, `rolling_week`, `rolling_month`, `rolling_year` | The **rolling** last 24 hours, 7 days, 30 days and 365 days, ending now. |
 | `all` | Every vote counted. |
 
-Every vote counted is also written to `<prefix>vote_log` with the time it was counted (`at`, milliseconds since the epoch) and the service
-it came from, and a period's top is the votes of the log whose time is inside it: nothing is ever reset. The top of all time is read from the
-totals. The menu of the top voters, `/vote top` without a period, shows all of time.
-| `%xvote_party_progress%` | Votes counted toward the next party. |
-| `%xvote_party_needed%` | `party.votes`. |
-| `%xvote_party_remaining%` | Votes still missing. |
-| `%xvote_parties%` | How many parties there have been. |
-| `%xvote_party_enabled%` | `true` or `false`. |
-| `%xvote_links%` | How many links there are. |
+Every vote counted is also written to `<prefix>vote_log` with the time it was counted (`at`, milliseconds since the epoch) and the service it came from, and a period's top is the votes of the log whose time is inside it: nothing is ever reset. The top of all time is read from the totals. The menu of the top voters, `/vote top` without a period, shows all time.
 
 ### Working with other plugins
 
 #### XaliMenu
 
-With XaliMenu installed and `menu.enabled`, `/vote` opens a menu and `/vote top` another; XaliVote keeps `vote.conf` and
-`top.conf` in its own folder, `plugins/XaliVote/menus`, and has XaliMenu read it as the [namespace](../menu/README.md#namespaces) `xalivote`: they are the menus `xalivote:vote` and `xalivote:top`. A menu is written only when its file is missing (`menu.write-menus`): **a file that is there is yours and is never changed**, so edit it and run `/xmenu reload`. An update of the plugin therefore does not change a menu you already have; `/vote admin menus reset [menu]` puts the shipped version back, keeping your file beside it as `<name>.conf.bak` (one backup per menu, replaced by the next reset or by a save in the web editor), and has XaliMenu read it. XaliMenu's web editor (0.10.0 or newer) edits and saves them too, keeping the comment at the head of each file. This needs XaliMenu 0.8.0 or newer. An earlier XaliVote wrote `vote.conf` and `votetop.conf` into XaliMenu's folder: they are no longer used, the log says so at the start, and an old config that names them still opens them until you set the new ids and delete the files. `/xmenu reload` reads them if XaliMenu has already started. XaliVote adds three things to XaliMenu, so any menu can use them:
+With XaliMenu (0.8.0 or newer) installed and `menu.enabled: true`, `/vote` opens the vote menu and `/vote top` opens the leaderboard menu:
+
+- **Where files live:** Shipped menus sit in `plugins/XaliVote/menus` (`vote.conf` and `top.conf`) under XaliMenu's `xalivote` [namespace](../menu/README.md#namespaces): `xalivote:vote` and `xalivote:top`.
+- **Never overwritten:** Missing menu files are written when `menu.write-menus` is `true`. Once a file exists, it is yours and updates never overwrite it — edit freely and run `/xmenu reload`.
+- **Reset command:** Run `/vote admin menus reset [menu]` to restore the shipped version. Your old copy is backed up beside it as `<name>.conf.bak` (one backup per menu, replaced by the next reset or web editor save), and XaliMenu reloads it.
+- **Web editor:** XaliMenu's web editor (0.10.0+) can edit and save these files while keeping their header comments.
+- **Old files:** Earlier XaliVote versions wrote `vote.conf` and `votetop.conf` into XaliMenu's own folder. Those files are no longer used (logged on startup). Update any old config to use `xalivote:vote` / `xalivote:top` and delete the old files.
+
+XaliVote registers three extensions in XaliMenu so any menu can use them:
 
 | What | Name | Does |
 |---|---|---|
 | Catalog | `xalivote:links` | The links, one element each, with `{index}`, `{name}`, `{url}`, `{host}` and `{description}`. |
 | Catalog | `xalivote:top` | The top voters, one element each, with `{position}`, `{name}`, `{votes}` and `{uuid}`. |
-| Action | `xalivote:link`, `url = "{url}"` | Tells the player the link in chat, where it can be clicked: a menu cannot open a web page itself. Anything but an `http(s)` address is dropped. |
+| Action | `xalivote:link`, `url = "{url}"` (optional `name = "{name}"`) | Sends the clickable vote link in chat (a menu cannot open a web page directly). Anything other than `http://` or `https://` is dropped. |
 
 XaliMenu shows an element's values as plain text, **without colors**, so the menus color them in the item template.
 
 #### XaliRedeem
 
-XaliRedeem has no API to compile against; what it offers is `/xaliredeem admin give`, which the console may run. A reward's
-`vouchers` use that so you need not write the command:
+XaliVote gives vouchers natively through `vouchers:` in `rewards.yml` by running XaliRedeem's console command (`/xaliredeem admin give`), so no compile-time API dependency is needed:
 
 **File** `plugins/XaliVote/rewards.yml`
 
@@ -290,12 +297,9 @@ milestone:
     vote-crate: 1
 ```
 
-gives one `vote-crate` voucher, for the same vote numbers `commands` would run on. XaliRedeem has to be installed on the server (the
-log warns at start when `rewards.yml` names vouchers and it is not), and a voucher id is only accepted if it is a name XaliRedeem can
-have (lower case letters, digits, `_` and `-`). **The proxy cannot give vouchers**, since XaliRedeem is a Paper plugin: on Velocity
-the key is ignored and the log says so, so give them from the server's own XaliVote or a `commands` line that a server runs.
+This gives one `vote-crate` voucher on the same vote numbers `commands` would run on. XaliRedeem must be installed on the server (XaliVote warns at startup if `rewards.yml` lists vouchers without it), and each voucher ID must use valid XaliRedeem characters (lowercase letters, digits, `_`, and `-`). **The proxy cannot give vouchers** because XaliRedeem is a Paper plugin: Velocity ignores `vouchers:` and logs a note, so grant vouchers from the server's XaliVote or a server command instead.
 
-The other way round, a voucher can ask for votes through PlaceholderAPI, with XaliRedeem's `placeholder` condition:
+The other way around, a voucher can require a vote count through PlaceholderAPI using XaliRedeem's `placeholder` condition:
 
 ```yaml
 conditions:
@@ -324,27 +328,17 @@ A server detects that it is behind Velocity the way Paper itself knows: modern f
 
 Install the Velocity jar on the proxy too, and the proxy's `config.yml` is the **master** of what the servers share:
 
-- the `links` and `server-links` (so every server answers `/vote` with the same list), and the `party`.
-  The proxy sends them to a server whenever a player connects to it (at most every five seconds per server) and after
-  `/xalivotev reload`; the server keeps them in `proxy-settings.dat`, so a restart does not lose them. Until the first arrives, and
-  on a server without the proxy plugin, the server's own `links` and `party` are used. The `rewards`, the `database`, the `menu`
-  and the rest stay what each one's own file says.
-- the **party**: whichever of the proxy and the servers counts the vote that completes it, `party.once` runs there, and every other
-  server and the proxy tell all of them, so each runs `party.commands` for its own players. With `proxy.enabled: false` on the proxy
-  it runs `commands` for all its players on its own console instead, which only reaches commands the proxy knows.
+- **Shared links and party settings:** The proxy sends its `links`, `server-links`, and `party` settings to each server whenever a player connects (throttled to once every 5 seconds per server) and after `/xalivotev reload`. Servers save a copy in `proxy-settings.dat` so restarts keep them. Until the first sync arrives (or without the proxy plugin), each server uses its own `config.yml`. `rewards.yml`, `database`, and `menu` stay local to each server.
+- **Network vote parties:** Whichever server (or the proxy) receives the vote that completes the party runs `party.once` once, then notifies the network so every server runs `party.commands` for its online players. If you set `proxy.enabled: false` on Velocity, the proxy only runs its own console commands.
 
-Velocity's own console cannot run a server's commands, so the rewards for a vote that the proxy counts are commands the proxy
-knows, as before. To reward on a server, have NuVotifier count the votes there.
+Velocity's console cannot run Paper commands. To give items or run Paper commands on votes, have NuVotifier deliver votes to your Paper servers instead of only the proxy.
 
-The messages are signed with the forwarding secret, which the plugin reads like Velocity does (`VELOCITY_FORWARDING_SECRET`, else the
-file `forwarding-secret-file` names in `velocity.toml`, `forwarding.secret` by default); a message that is not signed, is a minute
-old, or comes from a player is ignored. A plugin message travels on the connection of a player, so a server with nobody on neither
-sends nor hears anything until someone joins; the database is right either way.
+Messages travel as plugin messages (hidden messages sent between Paper and Velocity) protected with a domain-bound v2 HMAC-SHA256 signature (`SignedFrames` in `util/link`) using Velocity's forwarding secret. The proxy checks `VELOCITY_FORWARDING_SECRET` first, then the file named by `forwarding-secret-file` in `velocity.toml` (`forwarding.secret` by default). Any unsigned message, message older than 60 seconds, replayed nonce, or message sent by a player is dropped. Because plugin messages ride on a player's connection, an empty server neither sends nor receives them until someone joins; the shared database stays accurate either way.
 
 | Frame | Layout |
 |---|---|
-| Channel | `xalivote:main`, one frame per message, at most 30 000 bytes. |
-| Frame | 32-byte HMAC-SHA256 of the rest, then `byte version (1)`, `long milliseconds`, `byte type`, the body. |
+| Channel | `xalivote:main`, one frame per message, at most 30,000 bytes. |
+| Frame | 32-byte HMAC-SHA256 (bound to domain `"xalivote:main"` and the rest of the frame), then `byte version (2)`, `long milliseconds`, `long nonce`, `byte type`, and the body. |
 | `0` Settings | `int n`, `n` links (`UTF name`, `UTF url`, `UTF description`), `boolean enabled`, `UTF prefix` (server links), `boolean enabled`, `int votes`, commands and once (each `int count`, then `UTF` strings). At most 40 links. Proxy to server. |
 | `1` Party | `long number`: a party started where the vote was counted. Either way; the proxy passes a server's on to the others. |
 
@@ -359,28 +353,34 @@ services that cannot reach NuVotifier:
 { "username": "Steve", "serviceName": "example.com", "address": "203.0.113.5", "secret": "..." }
 ```
 
-`username` must be a name a player can have: up to 32 letters, digits, `_`, and a Bedrock prefix (`.`, `*`, `+`, `-`, `~`, `!`). A vote
-for anything else, from the webhook or NuVotifier, is not counted and the console says so.
+`username` must match a valid Minecraft username: an optional single leading Bedrock prefix (`.`, `*`, `+`, `-`, `~`, `!`) followed by **3 to 24** ASCII letters, digits, or `_` (`^[.*+~!-]?[A-Za-z0-9_]{3,24}$`). Votes for any other name (from the webhook or NuVotifier) are logged and ignored.
 
-`address` is optional. The secret must be sent either in the JSON `secret` field, in an `Authorization: Bearer <secret>`
-header, or in an `X-Webhook-Secret` header. If `webhook.secret` is empty or blank, the webhook refuses to start (and rejects
-any request). A missing or wrong secret gets 401, a body that does not parse or has a blank `username`/`serviceName` gets
-400, and an accepted vote gets 200.
+`address` is optional. Send the secret in the JSON `secret` field, in `Authorization: Bearer <secret>`, or in an `X-Webhook-Secret` header. If `webhook.secret` is blank, the webhook refuses to start.
+
+HTTP responses:
+
+- **`200`** — Vote accepted.
+- **`400`** — Invalid JSON, blank `username`/`serviceName`, or field length over cap (`username > 32`, `serviceName > 64`, `address > 128`).
+- **`401`** — Missing or wrong secret.
+- **`408`** — Stalled body read timed out.
+- **`413`** — Body larger than 16 KiB.
+
+If NuVotifier also runs on the same machine, change `webhook.port` from its default `8192` (for example, to `8193`) so the two ports do not conflict:
 
 ```console
-user $ curl -i -X POST http://127.0.0.1:8192/vote -H 'Content-Type: application/json' \
+user $ curl -i -X POST http://127.0.0.1:8193/vote -H 'Content-Type: application/json' \
           -H 'Authorization: Bearer ...' \
           -d '{"username":"Steve","serviceName":"example.com"}'
 ```
 
 > [!WARNING]
-> The webhook listens on all interfaces. Choose a strong `webhook.secret`, and firewall the port so that only the sender can reach it.
+> By default (`webhook.host: 0.0.0.0`), the webhook listens on all interfaces and logs a warning. Set `webhook.host` to a specific interface (such as `127.0.0.1` behind a reverse proxy), choose a strong `webhook.secret`, and firewall the port so that only the sender can reach it.
 
 ## Development
 
 | Directory | Package | Holds |
 |---|---|---|
-| `vote/common` | `com.xalitoria.vote` | The shared code: `RewardEngine.kt` (`resolveCommands`), `VoteFlow.kt` (what a vote does, and the `VoteHost` a platform fills in), `Links.kt`, `config/` (`VoteConfig`, `RewardEntry`), `db/` (`DatabaseManager`, `tables/`, `repository/`), `protocol/` (`Protocol`, the signed messages, and `ForwardingSecret`). No platform API; its libraries are `compileOnly`. |
+| `vote/common` | `com.xalitoria.vote` | The shared code: `RewardEngine.kt` (`resolveCommands`), `VoteFlow.kt` (what a vote does, and the `VoteHost` a platform fills in), `Links.kt`, `config/` (`VoteConfig`, `RewardEntry`), `db/` (`DatabaseManager`, `tables/`, `repository/`), and `protocol/` (`Protocol.kt`, the signed messages; `ForwardingSecret` comes from `util`). No platform API; its libraries are `compileOnly`. |
 | `vote/paper` | `mc.xalitoria.vote.paper` | The Paper plugin (`XaliVote`, which is the `VoteHost`), `listener/`, `http/VoteWebhook.kt`, `command/VoteCommand.kt`, `board/Board.kt` (what is answered from memory), `link/ServerLinkSync.kt`, `proxy/ProxyLink.kt` and `external/` (`MenuHook`, `RedeemHook` and `VoteExpansion`: the only classes that touch those plugins). |
 | `vote/velocity` | `mc.xalitoria.vote.velocity` | The Velocity plugin (`XaliVote`, created by the generated loader), `listener/`, `relay/Relay.kt` and `StaffHook.kt` (XaliStaff channel and values). |
 
