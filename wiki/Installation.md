@@ -68,7 +68,7 @@ XaliVote uses Velocity's existing modern forwarding secret automatically:
    database:
      type: mariadb                # Shared MariaDB database across all servers
      table-prefix: xalivote_
-     mysql:
+     remote:
        host: 127.0.0.1
        port: 3306
        database: vote
@@ -136,9 +136,9 @@ database:
    **File:** `plugins/XaliVote/config.yml`
    ```yaml
    database:
-     type: mariadb                # Always use mariadb for MariaDB, mysql for MySQL
+     type: mariadb                # mariadb, mysql, or postgresql (postgres)
      table-prefix: xalivote_
-     mysql:
+     remote:
        host: 127.0.0.1
        port: 3306
        database: vote

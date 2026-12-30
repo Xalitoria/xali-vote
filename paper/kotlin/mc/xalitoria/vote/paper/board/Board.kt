@@ -10,6 +10,7 @@ import com.xalitoria.vote.db.DatabaseManager.dbQuery
 import com.xalitoria.vote.db.repository.PartyRepository
 import com.xalitoria.vote.db.repository.VoteCountRepository
 import com.xalitoria.vote.db.repository.VoteCountRepository.Place
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -144,6 +145,8 @@ class Board(private val plugin: XaliVote) {
         try {
             val total = dbQuery { VoteCountRepository.total(name) }
             if (plugin.server.getPlayerExact(name) != null) totals[name.lowercase()] = total
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             plugin.logger.warning("Could not read the votes of $name: ${e.message}")
         }
@@ -171,6 +174,8 @@ class Board(private val plugin: XaliVote) {
                 val orig = onlineByLower[lower] ?: continue
                 if (plugin.server.getPlayerExact(orig) != null) totals[lower] = total
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             plugin.logger.warning("Could not read the votes: ${e.message}")
         }

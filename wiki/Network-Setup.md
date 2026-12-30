@@ -106,16 +106,16 @@ Pick this layout if online players on one main gameplay server need rewards the 
 
 ## Shared Database Configuration
 
-Every server and Velocity must share the exact same `database.type`, `database.table-prefix`, and `database.mysql` settings:
+Every server and Velocity must share the exact same `database.type`, `database.table-prefix`, and `database.remote` settings:
 
 **File:** `plugins/XaliVote/config.yml` (and `plugins/xalivote/config.yml`)
 ```yaml
 database:
-  type: mariadb
+  type: mariadb               # mariadb, mysql, or postgresql (postgres)
   table-prefix: xalivote_
-  mysql:
+  remote:
     host: 10.0.0.10
-    port: 3306
+    port: 3306                # 3306 for MariaDB/MySQL, 5432 for PostgreSQL
     database: vote
     username: xalivote
     password: "strong-password"
@@ -123,7 +123,7 @@ database:
     pool-size: 4
 ```
 
-SQLite saves to a local file on one server only and cannot be shared across a network. Always use `mariadb` for MariaDB and `mysql` for MySQL.
+SQLite saves to a local file on one server only and cannot be shared across a network. Always use `mariadb` for MariaDB, `mysql` for MySQL, and `postgresql` (or `postgres`) for PostgreSQL.
 
 ## Relay Security (`xalivote:main`)
 

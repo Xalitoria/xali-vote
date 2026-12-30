@@ -12,7 +12,7 @@ data class VoteConfig(
     val database: DatabaseConfig = DatabaseConfig(
         tablePrefix = "xalivote_",
         sqlite = DatabaseConfig.Sqlite("vote.db"),
-        mysql = DatabaseConfig.Mysql(database = "vote", poolSize = 4),
+        remote = DatabaseConfig.Remote(database = "vote", poolSize = 4),
     ),
     val webhook: Webhook = Webhook(),
     val links: List<Link> = [],

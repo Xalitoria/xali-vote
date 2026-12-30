@@ -91,7 +91,7 @@ Use the same `database` block on Velocity and every backend server. Manage `link
 database:
   type: mariadb
   table-prefix: xalivote_
-  mysql:
+  remote:
     host: 10.0.0.10
     port: 3306
     database: vote
@@ -129,7 +129,7 @@ proxy:
 database:
   type: mariadb
   table-prefix: xalivote_
-  mysql:
+  remote:
     host: 10.0.0.10
     port: 3306
     database: vote
@@ -170,16 +170,16 @@ Changing any `database.*` setting requires a **full server or proxy restart** (`
 
 | Key | Default | Description |
 |---|---|---|
-| `database.type` | `sqlite` | `sqlite`, `mariadb`, or `mysql`. Always use `mariadb` for MariaDB servers. |
+| `database.type` | `sqlite` | `sqlite`, `mariadb`, `mysql`, or `postgresql` (`postgres`). Always use `mariadb` for MariaDB servers. |
 | `database.table-prefix` | `xalivote_` | Prefix added to all four table names (letters, digits, and underscores only). |
 | `database.sqlite.filename` | `vote.db` | SQLite filename inside the plugin folder. |
-| `database.mysql.host` | `localhost` | Database host or IP address. |
-| `database.mysql.port` | `3306` | Database port. |
-| `database.mysql.database` | `vote` | Database name. |
-| `database.mysql.username` | `root` | Database username. |
-| `database.mysql.password` | `""` | Database password. |
-| `database.mysql.use-ssl` | `false` | Encrypts database connections with TLS/SSL. |
-| `database.mysql.pool-size` | `4` | Maximum simultaneous database connections. |
+| `database.remote.host` | `localhost` | Database host or IP address. |
+| `database.remote.port` | `3306` | Database port (`3306` for MariaDB/MySQL, `5432` for PostgreSQL). |
+| `database.remote.database` | `vote` | Database name. |
+| `database.remote.username` | `root` | Database username (`root` for MariaDB/MySQL, `postgres` for PostgreSQL). |
+| `database.remote.password` | `""` | Database password. |
+| `database.remote.use-ssl` | `false` | Encrypts database connections with TLS/SSL. |
+| `database.remote.pool-size` | `4` | Maximum simultaneous database connections. |
 
 > [!NOTE]
 > Old keys like `tablePrefix`, `useSsl`, and `poolSize` must be renamed to `table-prefix`, `use-ssl`, and `pool-size`. Unknown keys are ignored and fall back to defaults.

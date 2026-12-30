@@ -165,7 +165,7 @@ top:
 database:
   type: mariadb
   table-prefix: xalivote_
-  mysql:
+  remote:
     host: 127.0.0.1
     port: 3306
     database: vote
